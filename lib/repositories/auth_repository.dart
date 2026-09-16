@@ -18,7 +18,7 @@ class AuthRepository {
   final AuthService _authService;
 
   AuthRepository({AuthService? authService})
-      : _authService = authService ?? AuthServiceImpl();
+      : _authService = authService ?? SupabaseAuthService();
 
   /// Inserta aquí lógica de negocio antes de llamar service
   Future<User?> login(String email, String password) async {

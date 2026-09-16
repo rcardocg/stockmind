@@ -2,39 +2,33 @@
 /// FILE: medicine_repository.dart
 /// PURPOSE: Abstracción de repositorio para gestión de medicamentos e inventario
 /// STATUS: PLACEHOLDER
-/// NEXT PHASE: Conectar con SupabaseService y lógica de alertas de stock en Fase 2
+/// NEXT PHASE: Backend de warehouse (medicines + sensores) según Fase 2
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/foundation.dart';
 import '../models/medicine_model.dart';
-import '../services/supabase_service.dart';
 
 // ╔════════════════════════╗
 // ║ REPOSITORIES           ║
 // ╚════════════════════════╝
 
-/// Repositorio para operaciones de inventario de medicamentos
+/// Repositorio para operaciones de inventario de medicamentos.
+/// PLACEHOLDER: el esquema clínico actual no incluye la tabla medicines;
+/// se completará junto con el módulo warehouse.
 class MedicineRepository {
-  final SupabaseService _supabaseService;
-
-  MedicineRepository({SupabaseService? supabaseService})
-      : _supabaseService = supabaseService ?? SupabaseService();
-
-  /// Obtiene el catálogo completo de medicamentos
+  /// Catálogo completo de medicamentos (placeholder vacío).
   Future<List<Medicine>> getMedicines() async {
-    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.getMedicines() → [calling service]');
-    return await _supabaseService.getMedicines();
+    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.getMedicines() → PLACEHOLDER (sin conexión a BD)');
+    return [];
   }
 
-  /// Registra un nuevo medicamento en el inventario
+  /// Registra un nuevo medicamento en el inventario (placeholder sin efecto).
   Future<void> addMedicine(Medicine medicine) async {
-    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.addMedicine(${medicine.sku}) → [calling service]');
-    await _supabaseService.insertMedicine(medicine);
+    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.addMedicine(${medicine.sku}) → PLACEHOLDER (sin conexión a BD)');
   }
 
-  /// Actualiza las existencias de un medicamento
+  /// Actualiza las existencias de un medicamento (placeholder sin efecto).
   Future<void> updateStock(String id, int newStock) async {
-    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.updateStock($id, $newStock) → [calling service]');
-    await _supabaseService.updateMedicineStock(id, newStock);
+    debugPrint('[STOCKMIND] [MEDICINE_REPOSITORY] Repository.updateStock($id, $newStock) → PLACEHOLDER (sin conexión a BD)');
   }
 }

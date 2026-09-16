@@ -35,6 +35,18 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
+  # Backend y persistencia (Fase 2 - Supabase local/cloud)
+  supabase_flutter: ^2.6.0
+
+  # Manejo de estado reactivo global (Fase 2)
+  flutter_riverpod: ^2.5.1
+
+  # Variables de entorno locales (.env)
+  flutter_dotenv: ^5.1.0
+
+  # Calendario de citas médicas (agenda del módulo clínico)
+  table_calendar: ^3.2.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -56,6 +68,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - .env
 
   # To add assets to your application, add an assets section, like this:
   # assets:

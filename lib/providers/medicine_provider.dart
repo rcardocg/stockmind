@@ -1,46 +1,37 @@
 /// ═════════════════════════════════════════════
 /// FILE: medicine_provider.dart
-/// PURPOSE: Notifier placeholder para el estado de inventario de medicamentos
-/// STATUS: PLACEHOLDER
-/// NEXT PHASE: Implementar manejo de estado reactivo y caché en Fase 2
+/// PURPOSE: Estado reactivo del inventario de medicamentos con Riverpod
+/// STATUS: READY
+/// NEXT PHASE: Caché, búsqueda y filtros por categoría en Fase 3
 /// ═════════════════════════════════════════════
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../models/medicine_model.dart';
-import '../repositories/medicine_repository.dart';
+import 'app_providers.dart';
 
 // ╔════════════════════════╗
 // ║ PROVIDERS / STATE      ║
 // ╚════════════════════════╝
 
-/// Provider base de inventario
-class MedicineProvider extends ChangeNotifier {
-  final MedicineRepository _medicineRepository;
+/// AsyncNotifier del catálogo de medicamentos. Se autogestiona al ser watch'eado.
+class MedicineNotifier extends AsyncNotifier<List<Medicine>> {
+  @override
+  Future<List<Medicine>> build() {
+    return ref.watch(medicineRepositoryProvider).getMedicines();
+  }
 
-  List<Medicine> _medicines = [];
-  bool _isLoading = false;
-  String? _errorMessage;
-
-  MedicineProvider({MedicineRepository? medicineRepository})
-      : _medicineRepository = medicineRepository ?? MedicineRepository();
-
-  List<Medicine> get medicines => _medicines;
-  bool get isLoading => _isLoading;
-  String? get errorMessage => _errorMessage;
-
-  // TODO: Conectar a repositorio y base de datos en fase 2
-  Future<void> fetchMedicines() async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      _medicines = await _medicineRepository.getMedicines();
-    } catch (e) {
-      _errorMessage = e.toString();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+  /// Recarga el catálogo desde la base de datos.
+  Future<void> refresh() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(
+      () => ref.read(medicineRepositoryProvider).getMedicines(),
+    );
   }
 }
+
+/// Lista reactiva de medicamentos (marca error en .hasError).
+final medicinesProvider =
+    AsyncNotifierProvider<MedicineNotifier, List<Medicine>>(
+  MedicineNotifier.new,
+);

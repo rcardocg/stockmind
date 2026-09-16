@@ -1,0 +1,54 @@
+/// ═════════════════════════════════════════════
+/// FILE: app_providers.dart
+/// PURPOSE: Wiring de dependencias (services + repositories) con Riverpod
+/// STATUS: READY
+/// NEXT PHASE: Añadir repos de contactos/archivos cuando exista su servicio
+/// ═════════════════════════════════════════════
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../repositories/appointment_repository.dart';
+import '../repositories/auth_repository.dart';
+import '../repositories/consulta_repository.dart';
+import '../repositories/medicine_repository.dart';
+import '../repositories/patient_repository.dart';
+import '../services/auth_service.dart';
+import '../services/supabase_service.dart';
+
+// ╔════════════════════════╗
+// ║ PROVIDERS / STATE      ║
+// ╚════════════════════════╝
+
+/// Cliente Supabase (instancia única global).
+final supabaseServiceProvider = Provider<SupabaseService>((ref) {
+  return SupabaseService();
+});
+
+/// Servicio de autenticación real contra Supabase Auth.
+final authServiceProvider = Provider<AuthService>((ref) {
+  return SupabaseAuthService();
+});
+
+/// Repositorios (abstracción sobre los servicios).
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository(authService: ref.watch(authServiceProvider));
+});
+
+/// PLACEHOLDER: el módulo warehouse se completa en Fase 2 (sin BD por ahora).
+final medicineRepositoryProvider = Provider<MedicineRepository>((ref) {
+  return MedicineRepository();
+});
+
+final patientRepositoryProvider = Provider<PatientRepository>((ref) {
+  return PatientRepository(supabaseService: ref.watch(supabaseServiceProvider));
+});
+
+final appointmentRepositoryProvider = Provider<AppointmentRepository>((ref) {
+  return AppointmentRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
+});
+
+final consultaRepositoryProvider = Provider<ConsultaRepository>((ref) {
+  return ConsultaRepository(supabaseService: ref.watch(supabaseServiceProvider));
+});

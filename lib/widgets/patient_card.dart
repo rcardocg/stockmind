@@ -2,7 +2,7 @@
 /// FILE: patient_card.dart
 /// PURPOSE: Tarjeta reutilizable para visualizar información básica de un paciente
 /// STATUS: READY
-/// NEXT PHASE: Conectar con pantalla de detalle de paciente en Fase 2
+/// NEXT PHASE: Acceso a expediente completo desde la tarjeta en Fase 2
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -41,17 +41,17 @@ class PatientCard extends StatelessWidget {
           child: const Icon(Icons.person_rounded),
         ),
         title: Text(
-          patient.name,
+          patient.nombre,
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 4),
-            Text('Edad: ${patient.age} años • Tel: ${patient.phone}'),
+            Text('Exp: ${patient.numeroExpediente} • Tel: ${patient.telefono ?? '—'}'),
             const SizedBox(height: 2),
             Text(
-              patient.email,
+              patient.email ?? 'Sin correo registrado',
               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
           ],

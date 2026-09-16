@@ -6,8 +6,10 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
 import '../navigation/route_names.dart';
+import '../providers/auth_provider.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -15,7 +17,7 @@ import '../navigation/route_names.dart';
 
 /// AppBar personalizada para todas las vistas principales de la aplicación
 /// Muestra el título, el badge con el rol activo y permite cerrar sesión.
-class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
+class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final String title;
   final UserRole? role;
   final VoidCallback? onLogout;
@@ -30,13 +32,14 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
-  void _handleLogout(BuildContext context) {
+  void _handleLogout(BuildContext context, WidgetRef ref) {
     if (onLogout != null) {
       onLogout!();
       return;
     }
 
-    // Comportamiento de logout por defecto: volver al Login
+    // Comportamiento de logout por defecto: cierre de sesión real + volver al Login
+    ref.read(authProvider.notifier).logout();
     Navigator.pushNamedAndRemoveUntil(
       context,
       RouteNames.LOGIN,
@@ -45,7 +48,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return AppBar(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +73,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
         IconButton(
           tooltip: 'Cerrar Sesión',
           icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
-          onPressed: () => _handleLogout(context),
+          onPressed: () => _handleLogout(context, ref),
         ),
       ],
     );

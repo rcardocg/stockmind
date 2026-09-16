@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import '../models/enums.dart';
+import '../models/patient_model.dart';
 import '../screens/admin/admin_dashboard_screen.dart';
 import '../screens/admin/clinics_management_screen.dart';
 import '../screens/admin/users_management_screen.dart';
@@ -60,7 +61,9 @@ class AppRouter {
         RouteNames.PATIENTS_LIST: (context) => const PatientsListScreen(),
         RouteNames.ADD_PATIENT: (context) => const AddPatientScreen(),
         RouteNames.APPOINTMENTS: (context) => const AppointmentsScreen(),
-        RouteNames.PATIENT_DETAIL: (context) => const PatientDetailScreen(),
+        RouteNames.PATIENT_DETAIL: (context) => PatientDetailScreen(
+              patient: ModalRoute.of(context)!.settings.arguments as Patient,
+            ),
 
         // Admin
         RouteNames.ADMIN_DASHBOARD: (context) => const AdminDashboardScreen(),

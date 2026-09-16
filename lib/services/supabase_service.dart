@@ -1,78 +1,122 @@
 /// ═════════════════════════════════════════════
 /// FILE: supabase_service.dart
-/// PURPOSE: Cliente y operaciones placeholder para conexión con Supabase Database
-/// STATUS: PLACEHOLDER
-/// NEXT PHASE: Este archivo será reemplazado en fase 2 con client real de Supabase
+/// PURPOSE: Operaciones reales de base de datos contra Supabase (esquema clínico cloud)
+/// STATUS: READY
+/// NEXT PHASE: contactos_emergencia, consulta_sintomas y archivos_consulta en Fase 2
 /// ═════════════════════════════════════════════
 
-import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/appointment_model.dart';
-import '../models/medicine_model.dart';
+import '../models/consulta_model.dart';
 import '../models/patient_model.dart';
+import '../utils/app_logger.dart';
 
 // ╔════════════════════════╗
-// ║ SERVICES               ║
+// ║ SERVICES / DATABASE    ║
 // ╚════════════════════════╝
 
-/// Servicio de base de datos placeholder
-/// NOTE: No realiza llamadas de red ni contiene datos sintéticos reales.
+/// Servicio de base de datos real contra las tablas clínicas de Supabase:
+/// `pacientes`, `citas` y `consultas`.
 class SupabaseService {
-  // TODO: Instanciar SupabaseClient en fase 2
+  SupabaseClient get _client => Supabase.instance.client;
 
   // ─────────────────────────────────────────
-  // MEDICINES
+  // PACIENTES
   // ─────────────────────────────────────────
-  Future<List<Medicine>> getMedicines() async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] getMedicines() → Conectar a tabla medicines');
-    return [];
+  Future<List<Patient>> getPatients() async {
+    AppLogger.log('SUPABASE_SERVICE.getPatients() → tabla pacientes');
+    final rows = await _client.from('pacientes').select().order('nombre');
+    return rows.map(Patient.fromJson).toList();
   }
 
-  Future<void> insertMedicine(Medicine medicine) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] insertMedicine(${medicine.sku}) → Conectar a tabla medicines');
-  }
-
-  Future<void> updateMedicineStock(String id, int newStock) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] updateMedicineStock($id, $newStock) → Conectar a tabla medicines');
-  }
-
-  // ─────────────────────────────────────────
-  // PATIENTS
-  // ─────────────────────────────────────────
-  Future<List<Patient>> getPatients(String clinicId) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] getPatients($clinicId) → Conectar a tabla patients');
-    return [];
-  }
-
-  Future<void> insertPatient(Patient patient) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] insertPatient(${patient.name}) → Conectar a tabla patients');
+  Future<Patient> insertPatient(Patient patient) async {
+    AppLogger.log('SUPABASE_SERVICE.insertPatient(${patient.numeroExpediente})');
+    final payload = patient.toJson()..remove('id');
+    final rows = await _client.from('pacientes').insert(payload).select();
+    if (rows.isEmpty) {
+      throw Exception('No se pudo crear el paciente');
+    }
+    return Patient.fromJson(rows.first);
   }
 
   Future<void> updatePatient(Patient patient) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] updatePatient(${patient.id}) → Conectar a tabla patients');
+    AppLogger.log('SUPABASE_SERVICE.updatePatient(${patient.id})');
+    await _client
+        .from('pacientes')
+        .update(patient.toJson())
+        .eq('id', patient.id);
+  }
+
+  Future<void> deletePatient(String patientId) async {
+    AppLogger.log('SUPABASE_SERVICE.deletePatient($patientId)');
+    await _client.from('pacientes').delete().eq('id', patientId);
   }
 
   // ─────────────────────────────────────────
-  // APPOINTMENTS
+  // CITAS
   // ─────────────────────────────────────────
-  Future<List<Appointment>> getAppointments(String clinicId) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] getAppointments($clinicId) → Conectar a tabla appointments');
-    return [];
+  Future<List<Appointment>> getAppointments() async {
+    AppLogger.log('SUPABASE_SERVICE.getAppointments() → tabla citas');
+    final rows = await _client.from('citas').select().order('fecha');
+    return rows.map(Appointment.fromJson).toList();
   }
 
-  Future<void> insertAppointment(Appointment appointment) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] insertAppointment(${appointment.id}) → Conectar a tabla appointments');
+  Future<List<Appointment>> getAppointmentsByPatient(String patientId) async {
+    AppLogger.log('SUPABASE_SERVICE.getAppointmentsByPatient($patientId)');
+    final rows = await _client
+        .from('citas')
+        .select()
+        .eq('paciente_id', patientId)
+        .order('fecha');
+    return rows.map(Appointment.fromJson).toList();
   }
 
-  Future<void> updateAppointmentStatus(String id, String status) async {
-    // TODO: Conectar a Supabase en fase 2
-    debugPrint('[STOCKMIND] [SUPABASE_SERVICE] updateAppointmentStatus($id, $status) → Conectar a tabla appointments');
+  Future<Appointment> insertAppointment(Appointment appointment) async {
+    AppLogger.log('SUPABASE_SERVICE.insertAppointment(${appointment.patientId})');
+    final payload = appointment.toJson()..remove('id');
+    final rows =
+        await _client.from('citas').insert(payload).select();
+    if (rows.isEmpty) {
+      throw Exception('No se pudo crear la cita');
+    }
+    return Appointment.fromJson(rows.first);
+  }
+
+  // ─────────────────────────────────────────
+  // CONSULTAS
+  // ─────────────────────────────────────────
+  Future<List<Consulta>> getConsultas(String patientId) async {
+    AppLogger.log('SUPABASE_SERVICE.getConsultas($patientId) → tabla consultas');
+    final rows = await _client
+        .from('consultas')
+        .select()
+        .eq('paciente_id', patientId)
+        .order('fecha_consulta', ascending: false);
+    return rows.map(Consulta.fromJson).toList();
+  }
+
+  Future<Consulta> insertConsulta(Consulta consulta) async {
+    AppLogger.log('SUPABASE_SERVICE.insertConsulta(${consulta.pacienteId})');
+    final payload = consulta.toJson()..remove('id');
+    final rows =
+        await _client.from('consultas').insert(payload).select();
+    if (rows.isEmpty) {
+      throw Exception('No se pudo registrar la consulta');
+    }
+    return Consulta.fromJson(rows.first);
+  }
+
+  Future<void> updateConsulta(Consulta consulta) async {
+    AppLogger.log('SUPABASE_SERVICE.updateConsulta(${consulta.id})');
+    await _client
+        .from('consultas')
+        .update(consulta.toJson())
+        .eq('id', consulta.id);
+  }
+
+  Future<void> deleteConsulta(String consultaId) async {
+    AppLogger.log('SUPABASE_SERVICE.deleteConsulta($consultaId)');
+    await _client.from('consultas').delete().eq('id', consultaId);
   }
 }

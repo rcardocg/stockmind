@@ -1,21 +1,24 @@
 /// ═════════════════════════════════════════════
 /// FILE: login_screen.dart
-/// PURPOSE: Pantalla de inicio de sesión con selección de rol y redirección modular
+/// PURPOSE: Pantalla de inicio de sesión con Supabase Auth y redirección por rol
 /// STATUS: READY
-/// NEXT PHASE: Conectar autenticación con Supabase Auth en Fase 2
+/// NEXT PHASE: Recuperación de contraseña y 2FA en Fase 3
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../models/enums.dart';
 import '../../navigation/app_router.dart';
 import '../../navigation/route_names.dart';
+import '../../providers/auth_provider.dart';
 import '../../utils/app_logger.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / AUTH         ║
 // ╚════════════════════════╝
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   /// ─────────────────────────────────────
   /// SCREEN: LoginScreen
   /// PURPOSE: Inicio de sesión y enrutamiento por rol
@@ -24,10 +27,10 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   // ╔═══════════════════════════════════════╗
   // ║ VARIABLES DE ESTADO
   // ╚═══════════════════════════════════════╝
@@ -37,7 +40,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
-  UserRole _selectedRole = UserRole.ADMIN; // Rol simulado para redirección modular
 
   // ╔═══════════════════════════════════════╗
   // ║ LIFECYCLE
@@ -45,8 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // TODO: Cargar datos en fase 2 (sesión previa en storage)
-    _loadData();
+    _restoreSession();
   }
 
   @override
@@ -59,16 +60,17 @@ class _LoginScreenState extends State<LoginScreen> {
   // ╔═══════════════════════════════════════╗
   // ║ MÉTODOS DE NEGOCIO
   // ╚═══════════════════════════════════════╝
-  Future<void> _loadData() async {
-    setState(() => isLoading = true);
-    try {
-      // TODO: Llamar repository aquí
-      AppLogger.log('TODO: _loadData() → llamar AuthRepository.getCurrentUser()');
-    } catch (e) {
-      setState(() => errorMessage = 'Error: $e');
-    } finally {
-      setState(() => isLoading = false);
-    }
+  Future<void> _restoreSession() async {
+    final notifier = ref.read(authProvider.notifier);
+    await notifier.loadCurrentUser();
+    final user = ref.read(authProvider);
+    if (!mounted || user == null) return;
+
+    AppLogger.log('LOGIN: sesión restaurada para ${user.email}');
+    Navigator.pushReplacementNamed(
+      context,
+      AppRouter.getHomeRouteForRole(user.role),
+    );
   }
 
   Future<void> _handleLogin() async {
@@ -79,18 +81,57 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      // NOTE: En Fase 1 no hay verificación con BD real.
-      // Se simula la autenticación y se redirecciona según el rol seleccionado.
-      AppLogger.log('TODO: _handleLogin() → llamar AuthRepository.login()');
-      await Future.delayed(const Duration(milliseconds: 300));
+      final success = await ref
+          .read(authProvider.notifier)
+          .login(_emailController.text.trim(), _passwordController.text);
 
       if (!mounted) return;
 
-      // Redirección al Home según el rol
-      final destinationRoute = AppRouter.getHomeRouteForRole(_selectedRole);
-      Navigator.pushReplacementNamed(context, destinationRoute);
+      if (success) {
+        final role = ref.read(currentRoleProvider);
+        if (role == null) {
+          setState(() => errorMessage = 'No se pudo determinar el rol del usuario.');
+        } else {
+          Navigator.pushReplacementNamed(
+            context,
+            AppRouter.getHomeRouteForRole(role),
+          );
+        }
+      } else {
+        setState(() => errorMessage =
+            'Credenciales inválidas o cuenta inactiva. Verifica tus datos.');
+      }
     } catch (e) {
       setState(() => errorMessage = 'Error al iniciar sesión: $e');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  // ╔═══════════════════════════════════════╗
+  // ║ DEV LOGIN · NO TOCAR                  ║
+  // ╚═══════════════════════════════════════╝
+  // Entra sin Supabase Auth usando el rol seleccionado.
+  // NO TOCAR: se elimina cuando existan usuarios reales.
+  Future<void> _enterAsDev(UserRole role) async {
+    FocusScope.of(context).unfocus();
+    AppLogger.warning('LOGIN: acceso rápido de desarrollo como ${role.name}');
+    setState(() {
+      isLoading = true;
+      errorMessage = '';
+    });
+
+    try {
+      await ref.read(authProvider.notifier).loginAsDev(role);
+      if (!mounted) return;
+
+      AppLogger.log('LOGIN: navegando al home de ${role.name} (DEV)');
+      Navigator.pushReplacementNamed(
+        context,
+        AppRouter.getHomeRouteForRole(role),
+      );
+    } catch (e) {
+      setState(() => errorMessage = 'Error al entrar: $e');
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -102,7 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Recuperar Contraseña'),
         content: const Text(
-          'Se ha enviado una solicitud de restablecimiento.\n(Placeholder para Fase 2 con Supabase Auth)',
+          'Se ha enviado una solicitud de restablecimiento.\n(Pendiente en Fase 3 con resetPassword de Supabase Auth)',
         ),
         actions: [
           TextButton(
@@ -201,31 +242,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-
-                      // Selector de rol simulado (para probar navegación por rol en Fase 1)
-                      InputDecorator(
-                        decoration: const InputDecoration(
-                          labelText: 'Ingresar con Rol (Simulación Fase 1)',
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<UserRole>(
-                            value: _selectedRole,
-                            isExpanded: true,
-                            items: UserRole.values.map((role) {
-                              return DropdownMenuItem(
-                                value: role,
-                                child: Text('Rol: ${role.name}'),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              if (val != null) setState(() => _selectedRole = val);
-                            },
-                          ),
-                        ),
-                      ),
                       const SizedBox(height: 8),
 
                       Align(
@@ -255,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Registro placeholder
+                      // Registro
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -265,6 +281,70 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: const Text('Regístrate', style: TextStyle(fontSize: 13)),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 24),
+
+                      // ╔═══════════════════════════════════════╗
+                      // ║ DEV LOGIN · NO TOCAR                  ║
+                      // ║ Acceso rápido por rol (sin Supabase)  ║
+                      // ╚═══════════════════════════════════════╝
+                      // NO TOCAR: enlaces de desarrollo para entrar sin
+                      // usuario creado en Supabase Auth. Quitar sólo cuando
+                      // existan usuarios reales para iniciar sesión.
+                      const Divider(color: Color(0xFFE2E8F0)),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.emergency_rounded,
+                              size: 14, color: Color(0xFFB45309)),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'DEV LOGIN · NO TOCAR',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.8,
+                              color: Color(0xFFB45309),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Acceso rápido sin iniciar sesión (sin credenciales).',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.CLINIC),
+                        icon: const Icon(Icons.local_hospital_outlined, size: 18),
+                        label: const Text('Entrar como CLINIC'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF0D9488),
+                          side: const BorderSide(color: Color(0xFF0D9488)),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.WAREHOUSE),
+                        icon: const Icon(Icons.warehouse_outlined, size: 18),
+                        label: const Text('Entrar como WAREHOUSE'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF1E3A8A),
+                          side: const BorderSide(color: Color(0xFF1E3A8A)),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.ADMIN),
+                        icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                        label: const Text('Entrar como ADMIN'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF6D28D9),
+                          side: const BorderSide(color: Color(0xFF6D28D9)),
+                        ),
                       ),
                     ],
                   ),

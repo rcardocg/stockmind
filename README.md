@@ -14,7 +14,7 @@ Sistema modular en Flutter para la gestión integral de inventario farmacéutico
 > - **Sin terminal:** Terminal y comandos de consola estrictamente deshabilitados para el asistente.
 > - **Sin lógica de negocio inventada:** La IA solo define contratos, interfaces, modelos, placeholders y componentes visuales.
 > - **Sin datos sintéticos:** Prohibido hardcodear mock data. Usar listas vacías (`[]`) y modelos vacíos/null con logs.
-> - **Estilos unificados:** Todo el estilo, tema y colores residen **única y exclusivamente** en [`lib/config/theme.dart`](file:///home/rcardocg/Documentos/stockmind/lib/config/theme.dart).
+> - **Estilos unificados:** Todo el estilo, tema y colores residen **única y exclusivamente** en [`lib/config/theme.dart`]
 > - **Sin dependencias externas no autorizadas:** No tocar `pubspec.yaml`.
 
 ---
@@ -51,25 +51,33 @@ lib/
 │   └── theme.dart              # ARCHIVO ÚNICO de temas, colores y componentes UI
 │
 ├── models/                     # Entidades de dominio y contratos de datos
-│   ├── appointment_model.dart  # Citas médicas
+│   ├── appointment_model.dart  # Citas médicas (tabla citas)
+│   ├── archivo_consulta_model.dart # Archivos adjuntos a una consulta
+│   ├── consulta_model.dart     # Controles obstétricos (tabla consultas)
+│   ├── consulta_sintoma_model.dart # Síntomas por consulta
+│   ├── contacto_emergencia_model.dart # Contacto de emergencia del paciente
 │   ├── enums.dart              # Enumeradores (UserRole, MovementType, AppointmentStatus)
-│   ├── medicine_model.dart     # Medicamentos e inventario
-│   ├── patient_model.dart      # Expedientes de pacientes
+│   ├── medicine_model.dart     # Medicamentos e inventario (Módulo futuro)
+│   ├── patient_model.dart      # Expedientes de pacientes (tabla pacientes)
 │   └── user_model.dart         # Cuentas de usuario y asignación de rol
 │
-├── services/                   # Fuentes de datos y clientes externos (Placeholders)
-│   ├── auth_service.dart       # Contrato e implementación simulada de autenticación
-│   ├── storage_service.dart    # Persistencia local (SharedPreferences/SecureStorage)
-│   └── supabase_service.dart   # Conexión a base de datos Supabase (sin datos sintéticos)
+├── services/                   # Fuentes de datos y clientes externos
+│   ├── auth_service.dart       # Autenticación con Supabase Auth
+│   ├── storage_service.dart    # Persistencia local (placeholder)
+│   └── supabase_service.dart   # Datos clínicos reales (pacientes, citas, consultas)
 │
 ├── repositories/               # Abstracción e intermediarios entre servicios y UI
 │   ├── appointment_repository.dart # Operaciones sobre citas médicas
 │   ├── auth_repository.dart        # Lógica de negocio de autenticación
-│   ├── medicine_repository.dart    # Operaciones de catálogo y stock
+│   ├── consulta_repository.dart    # Controles obstétricos de pacientes
+│   ├── medicine_repository.dart    # Operaciones de catálogo y stock (placeholder)
 │   └── patient_repository.dart     # Gestión de pacientes
 │
-├── providers/                  # Manejadores de estado (Placeholders sin dependencias externas)
+├── providers/                  # Manejadores de estado (Riverpod)
+│   ├── app_providers.dart      # Wiring de dependencias (services + repos)
+│   ├── appointment_provider.dart # Estado de la agenda de citas
 │   ├── auth_provider.dart      # Estado reactivo de sesión y usuario activo
+│   ├── consulta_provider.dart  # Estado de consultas por paciente
 │   ├── medicine_provider.dart  # Estado de medicamentos y catálogo
 │   └── patient_provider.dart   # Estado de directorio de pacientes
 │
@@ -94,8 +102,9 @@ lib/
 │       └── warehouse_home_screen.dart
 │
 ├── widgets/                    # Componentes visuales reutilizables
-│   ├── appointment_card.dart   # Tarjeta con estados de citas (pendiente, completada, cancelada)
+│   ├── appointment_card.dart   # Tarjeta con fecha, hora y motivo de cita
 │   ├── bottom_nav_bar.dart     # Barra de navegación inferior
+│   ├── consulta_card.dart      # Tarjeta de consulta obstétrica
 │   ├── custom_app_bar.dart     # Barra superior con título, rol y logout
 │   ├── loading_placeholder.dart# Indicador visual de carga
 │   ├── medicine_card.dart      # Tarjeta de medicamento con alerta de stock crítico
@@ -145,48 +154,58 @@ El sistema contempla 3 perfiles principales:
 - Sistema de estilos y colores consolidado en un único archivo [`lib/config/theme.dart`](file:///home/rcardocg/Documentos/stockmind/lib/config/theme.dart).
 - Eliminación de temas duplicados en `lib/core/theme/`.
 - Creación de [`rules.md`](file:///home/rcardocg/Documentos/stockmind/rules.md) con directrices para IA.
-- Modelos de dominio (`User`, `Medicine`, `Patient`, `Appointment`, `Enums`) con aserciones y validaciones.
-- Placeholders de servicios (`AuthService`, `SupabaseService`, `StorageService`) sin dependencias de red ni datos sintéticos.
-- Capa de repositorios (`AuthRepository`, `MedicineRepository`, `PatientRepository`, `AppointmentRepository`).
-- Placeholders de manejadores de estado basados en `ChangeNotifier`.
-- Pantallas base (14 pantallas) con ciclo de vida `initState`, manejo de estados (`isLoading`, `errorMessage`) y estructura UI.
-- Widgets reutilizables (`CustomAppBar`, `MedicineCard`, `PatientCard`, `AppointmentCard`, `LoadingPlaceholder`).
+- Modelos de dominio (`User`, `Medicine`, `Patient`, `Appointment`, `Consulta`, `Enums`) con aserciones y validaciones.
+- Servicios de autenticación y base de datos (`SupabaseAuthService`, `SupabaseService`) conectados a Supabase cloud.
+- Capa de repositorios (`AuthRepository`, `PatientRepository`, `AppointmentRepository`, `ConsultaRepository`, `MedicineRepository` placeholder).
+- Manejadores de estado con Riverpod (`auth`, `patient`).
+- Pantallas base con manejo de estados (`isLoading`, `errorMessage`) y widgets reutilizables.
 - Sistema de rutas centralizado y guardia de navegación (`AuthGuard`).
 - Documentación de cabecera estándar en cada archivo `.dart`.
 
+### ✅ Completado (Fase 1 - Conexión a Supabase + Módulo Clínico):
+- Conexión real a **Supabase cloud** (`.env` con `SUPABASE_URL` + `SUPABASE_ANON_KEY` vía `AppEnv`; `Supabase.initialize` con `publishableKey`).
+- `SupabaseService` con el esquema clínico: `pacientes`, `citas` y `consultas` (+ DELETE).
+- Modelos para todo el esquema clínico: `Patient`, `Appointment`, `Consulta`, `ContactoEmergencia`, `ConsultaSintoma`, `ArchivoConsulta`.
+- Repositorios reales de pacientes, citas y consultas; `MedicineRepository` como placeholder (warehouse sin BD).
+- Estado con **Riverpod** (`auth`, `patient`, `appointments`, `consultas`, wiring en `app_providers.dart`).
+- **CRUD de pacientes**: alta (formulario), directorio con búsqueda, edición y eliminación desde el expediente.
+- **Expediente** con pestañas **Información / Consultas** (crear y eliminar consultas obstétricas).
+- **Agenda de citas** con calendario (`table_calendar`): marcadores por día, lista del día y alta con paciente/hora/motivo.
+- Login/signup con Supabase Auth sin cambios; eliminación del stack local de migraciones/seed (`supabase/`).
+
 ### ❌ Pendiente (Fase 2):
-- Conectar `AuthService` con cliente real de **Supabase Auth**.
-- Conectar `SupabaseService` con las tablas de PostgreSQL en Supabase.
-- Implementar solución de estado reactivo global (Riverpod o BLoC).
-- Desarrollar las interfaces de usuario completas con formularios dinámicos y tablas/listas reactivas.
-- Implementar validación estricta de permisos por rol en `AuthGuard`.
-- Escribir pruebas unitarias y de integración.
+- Servicios de `contactos_emergencia`, `consulta_sintomas` y `archivos_consulta` (+ pestaña de contacto de emergencia en el expediente).
+- Módulos **warehouse** y **admin** (se completan junto a `audit_logs` y los datos de sensores).
+- Integrar AuthGuard con GoRouter (redirect por rol) y pruebas automatizadas.
 
 ---
 
-## 🚀 Cómo Ejecutar
+## 🚀 Cómo Ejecutar (Supabase Cloud)
 
-Cuando tengas acceso a la terminal y desees levantar el proyecto:
+> Requisitos: tener un proyecto en **Supabase cloud** con el esquema clínico creado (tablas `pacientes`, `citas`, `consultas`, etc.) y un usuario con rol `CLINIC` en `profiles`.
 
 ```bash
-# Obtener dependencias
-flutter pub get
+# 1. Configurar credenciales del proyecto cloud
+cp .env.example .env   # pegar SUPABASE_URL y SUPABASE_ANON_KEY (Settings → API)
 
-# Ejecutar en el dispositivo/emulador/navegador seleccionado
+# 2. Obtener dependencias y ejecutar
+flutter pub get
 flutter run
 ```
+
+Las tablas y los datos de prueba se administran desde el **SQL Editor / Table Editor** del proyecto cloud. No hay migraciones ni seed locales.
+
+## ☁️ Sobre el esquema de base de datos
+
+El esquema se define **directamente en el proyecto cloud** (no hay migraciones locales). El perfil **CLINIC** solo lee/modifica las tablas clínicas (`pacientes`, `contactos_emergencia`, `consultas`, `consulta_sintomas`, `archivos_consulta`, `citas`). La auditoría de cambios se registra en `audit_logs` y los módulos de warehouse/admin (junto con los datos de sensores) se completan en una fase posterior.
+
+Detalles de pruebas y cambios pendientes: ver 📄 **[`FASE1.md`](file:///home/rcardocg/Documentos/stockmind/FASE1.md)**
 
 ---
 
 ## 🧭 Próximos Pasos (Fase 2)
 
-1. **Conexión a Supabase**:
-   - Agregar dependencia `supabase_flutter` a `pubspec.yaml`.
-   - Inicializar `Supabase.initialize(url: ..., anonKey: ...)` en `main.dart`.
-   - Reemplazar los métodos placeholder de `lib/services/supabase_service.dart` y `lib/services/auth_service.dart`.
-2. **Implementación de Estado Global**:
-   - Seleccionar e integrar Riverpod o Flutter BLoC para inyectar repositorios y escuchar cambios de sesión en toda la app.
-3. **Formularios e Interfaz Gráfica**:
-   - Completar los formularios en `add_medicine_screen.dart`, `add_patient_screen.dart` y `movements_screen.dart`.
-4. **Activación de Guardias de Navegación**:
-   - Hacer que `AuthGuard.canNavigate` valide el rol del usuario autenticado antes de permitir transiciones entre módulos.
+1. **Servicios de contactos, síntomas y archivos** de consulta (+ pestaña de contacto de emergencia en el expediente).
+2. **Módulos warehouse y admin** con `audit_logs` e información de sensores.
+3. **Navegación por rol**: integrar `AuthGuard` con GoRouter (redirect según rol).
+4. **Pruebas** unitarias y de integración.

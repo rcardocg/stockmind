@@ -1,20 +1,23 @@
 /// ═════════════════════════════════════════════
 /// FILE: medicines_list_screen.dart
-/// PURPOSE: Pantalla de listado y filtrado de medicamentos en almacén
-/// STATUS: PLACEHOLDER
-/// NEXT PHASE: Conectar con MedicineRepository.getMedicines() y MedicineCard en Fase 2
+/// PURPOSE: Pantalla de listado y búsqueda de medicamentos en almacén
+/// STATUS: READY
+/// NEXT PHASE: Filtros por categoría y acciones editar/despachar en Fase 3
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../models/enums.dart';
-import '../../utils/app_logger.dart';
+import '../../providers/medicine_provider.dart';
 import '../../widgets/custom_app_bar.dart';
+import '../../widgets/medicine_card.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / WAREHOUSE    ║
 // ╚════════════════════════╝
 
-class MedicinesListScreen extends StatefulWidget {
+class MedicinesListScreen extends ConsumerStatefulWidget {
   /// ─────────────────────────────────────
   /// SCREEN: MedicinesListScreen
   /// PURPOSE: Listado y búsqueda de medicamentos
@@ -23,61 +26,79 @@ class MedicinesListScreen extends StatefulWidget {
   const MedicinesListScreen({super.key});
 
   @override
-  State<MedicinesListScreen> createState() => _MedicinesListScreenState();
+  ConsumerState<MedicinesListScreen> createState() => _MedicinesListScreenState();
 }
 
-class _MedicinesListScreenState extends State<MedicinesListScreen> {
+class _MedicinesListScreenState extends ConsumerState<MedicinesListScreen> {
   // ╔═══════════════════════════════════════╗
   // ║ VARIABLES DE ESTADO
   // ╚═══════════════════════════════════════╝
-  bool isLoading = false;
-  String errorMessage = '';
-
-  // ╔═══════════════════════════════════════╗
-  // ║ LIFECYCLE
-  // ╚═══════════════════════════════════════╝
-  @override
-  void initState() {
-    super.initState();
-    // TODO: Cargar datos en fase 2
-    _loadData();
-  }
-
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
-  Future<void> _loadData() async {
-    setState(() => isLoading = true);
-    try {
-      // TODO: Llamar repository aquí
-      AppLogger.log('TODO: _loadData() → llamar MedicineRepository.getMedicines()');
-    } catch (e) {
-      setState(() => errorMessage = 'Error: $e');
-    } finally {
-      setState(() => isLoading = false);
-    }
-  }
+  String _query = '';
 
   // ╔═══════════════════════════════════════╗
   // ║ UI BUILD
   // ╚═══════════════════════════════════════╝
   @override
   Widget build(BuildContext context) {
+    final medicinesAsync = ref.watch(medicinesProvider);
+
     return Scaffold(
       appBar: const CustomAppBar(
         title: 'Lista de Medicamentos',
         role: UserRole.WAREHOUSE,
       ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : errorMessage.isNotEmpty
-              ? Center(child: Text('Error: $errorMessage'))
-              : const Center(
-                  child: Text(
-                    '[Medicines List Placeholder]\nTODO: Renderizar MedicineCard con datos de Supabase en fase 2',
-                    textAlign: TextAlign.center,
+      body: medicinesAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Error al cargar medicamentos:\n$e',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+        data: (medicines) {
+          final filtered = medicines
+              .where((m) =>
+                  _query.isEmpty ||
+                  m.name.toLowerCase().contains(_query.toLowerCase()) ||
+                  m.sku.toLowerCase().contains(_query.toLowerCase()))
+              .toList();
+
+          return RefreshIndicator(
+            onRefresh: () =>
+                ref.read(medicinesProvider.notifier).refresh(),
+            child: Column(
+              children: [
+                // Búsqueda
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TextField(
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(
+                      hintText: 'Buscar por nombre o SKU…',
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
                   ),
                 ),
+                // Lista
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('Sin medicamentos registrados.'))
+                      : ListView.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) =>
+                              MedicineCard(medicine: filtered[index]),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

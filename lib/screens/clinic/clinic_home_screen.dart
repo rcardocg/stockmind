@@ -96,14 +96,6 @@ class _ClinicHomeScreenState extends State<ClinicHomeScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.person_add_alt_1_rounded, color: Color(0xFF0D9488)),
-                        title: const Text('Registrar Nuevo Paciente'),
-                        subtitle: const Text('Añadir datos y antecedentes médicos'),
-                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                        onTap: () => Navigator.pushNamed(context, RouteNames.ADD_PATIENT),
-                      ),
-                      const Divider(),
-                      ListTile(
                         leading: const Icon(Icons.calendar_month_rounded, color: Color(0xFF0D9488)),
                         title: const Text('Gestión de Citas'),
                         subtitle: const Text('Agenda y estado de consultas'),

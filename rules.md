@@ -11,7 +11,7 @@ Este documento establece las reglas obligatorias de contexto, restricciones y ar
 > [!IMPORTANT]
 > **LA IA NO PUEDE IMPLEMENTAR LÓGICA DE NEGOCIO PROPIA.**
 > - El asistente **NO** debe inventar reglas de negocio, algoritmos de cálculo de inventario, políticas de descuento, fórmulas de stock crítico arbitrarias ni flujos clínicos no especificados.
-> - El rol del asistente es **estructural y arquitectónico**: definir interfaces abstractas, contratos de datos, modelos, repositorios intermediarios, widgets reutilizables y pantallas con placeholders visuales.
+> - El rol del asistente es **estructural y arquitectónico**: definir interfaces abstractas, contratos de datos, modelos, repositorios intermediarios, widgets reutilizables y pantallas responsive con placeholders visuales.
 > - La lógica de negocio real, validaciones complejas de dominio y conexiones a bases de datos serán especificadas e implementadas en fases posteriores por el usuario o bajo sus instrucciones exactas.
 
 ---
@@ -20,12 +20,12 @@ Este documento establece las reglas obligatorias de contexto, restricciones y ar
 
 ❌ **ESTRICATAMENTE PROHIBIDO:**
 1. **Comandos de terminal:**
-   - **NUNCA** ejecutar comandos en la terminal (`flutter pub get`, `flutter run`, comandos bash, git, etc.).
+   - **NUNCA** ejecutar comandos en la terminal (`flutter pub get`, `flutter run`, comandos bash, git, etc.) sin especificar cual es el propósito.
 2. **Datos sintéticos o hardcodeados:**
    - **NO** inventar datos de prueba falsos o mock data dentro del código.
    - Usar siempre estructuras vacías (`[]`), valores por defecto o `null` con logs explicativos.
 3. **Modificación de dependencias:**
-   - **NO** modificar `pubspec.yaml`, `pubspec.lock` ni agregar paquetes externos sin permiso explícito.
+   - **NO** modificar `pubspec.yaml`, `pubspec.lock` ni agregar paquetes externos sin permiso explícito dejando claro para qué se necesitan.
    - Usar únicamente lo incluido en el SDK base de Flutter (`flutter/material.dart`, `flutter/cupertino.dart`, `ChangeNotifier`).
 4. **Conexiones a servicios externos o bases de datos:**
    - **NO** realizar llamadas a APIs externas ni inicializar clientes reales de Supabase/Firebase. Todos los servicios deben ser **placeholders**.
@@ -39,7 +39,7 @@ Este documento establece las reglas obligatorias de contexto, restricciones y ar
 ✅ **PERMITIDO:**
 - Crear y editar archivos `.dart` dentro de `lib/` respetando la arquitectura Clean Architecture.
 - Crear clases abstractas, contratos, repositorios y modelos con serializadores placeholder (`toJson`/`fromJson`).
-- Crear componentes visuales reutilizables y pantallas con manejo de estados estándar (`isLoading`, `errorMessage`, `_loadData()`).
+- Crear componentes visuales responsive reutilizables y pantallas con manejo de estados estándar (`isLoading`, `errorMessage`, `_loadData()`).
 - Documentar con comentarios claros (`// TODO:`, `// NOTE:`) qué se conectará en fases posteriores.
 - Mantener y actualizar la documentación (`README.md` y `rules.md`).
 

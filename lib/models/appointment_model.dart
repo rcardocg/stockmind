@@ -1,69 +1,62 @@
 /// ═════════════════════════════════════════════
 /// FILE: appointment_model.dart
-/// PURPOSE: Modelo de datos para la gestión de citas médicas
-/// STATUS: PLACEHOLDER
-/// NEXT PHASE: Conectar con tabla appointments de Supabase en Fase 2
+/// PURPOSE: Modelo de datos para la entidad Cita (tabla public.citas)
+/// STATUS: READY
+/// NEXT PHASE: Estado de asistencia y agenda del día en Fase 2
 /// ═════════════════════════════════════════════
-
-import 'enums.dart';
 
 // ╔════════════════════════╗
 // ║ MODELS                 ║
 // ╚════════════════════════╝
 
-/// Entidad de Cita Médica
+/// Entidad de Cita médica de un paciente (fecha, hora y motivo).
 class Appointment {
   final String id;
   final String patientId;
-  final String clinicId;
-  final String doctorName;
-  final DateTime appointmentDate;
-  final AppointmentStatus status;
-  final String? notes;
+  final DateTime fecha;
+  final String hora;
+  final String? motivo;
+  final DateTime? fechaCreacion;
+  final DateTime? fechaActualizacion;
 
   Appointment({
     required this.id,
     required this.patientId,
-    required this.clinicId,
-    required this.doctorName,
-    required this.appointmentDate,
-    required this.status,
-    this.notes,
+    required this.fecha,
+    required this.hora,
+    this.motivo,
+    this.fechaCreacion,
+    this.fechaActualizacion,
   }) {
     assert(id.isNotEmpty, 'El id no puede estar vacío');
     assert(patientId.isNotEmpty, 'El patientId es obligatorio');
-    assert(clinicId.isNotEmpty, 'El clinicId es obligatorio');
-    assert(doctorName.isNotEmpty, 'El nombre del médico es obligatorio');
+    assert(hora.isNotEmpty, 'La hora de la cita es obligatoria');
   }
 
-  // NOTE: toJson/fromJson serán conectados a Supabase en fase 2
-  // TODO: Conectar a Supabase en fase 2
   factory Appointment.fromJson(Map<String, dynamic> json) {
     return Appointment(
       id: json['id'] as String? ?? '',
-      patientId: json['patient_id'] as String? ?? '',
-      clinicId: json['clinic_id'] as String? ?? '',
-      doctorName: json['doctor_name'] as String? ?? '',
-      appointmentDate: json['appointment_date'] != null
-          ? DateTime.tryParse(json['appointment_date'] as String) ?? DateTime.now()
-          : DateTime.now(),
-      status: AppointmentStatus.values.firstWhere(
-        (e) => e.name == (json['status'] as String?),
-        orElse: () => AppointmentStatus.PENDING,
-      ),
-      notes: json['notes'] as String?,
+      patientId: json['paciente_id'] as String? ?? '',
+      fecha: DateTime.tryParse(json['fecha'] as String? ?? '') ??
+          DateTime(2000, 1, 1),
+      hora: json['hora'] as String? ?? '',
+      motivo: json['motivo'] as String?,
+      fechaCreacion: json['fecha_creacion'] != null
+          ? DateTime.tryParse(json['fecha_creacion'] as String)
+          : null,
+      fechaActualizacion: json['fecha_actualizacion'] != null
+          ? DateTime.tryParse(json['fecha_actualizacion'] as String)
+          : null,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'patient_id': patientId,
-      'clinic_id': clinicId,
-      'doctor_name': doctorName,
-      'appointment_date': appointmentDate.toIso8601String(),
-      'status': status.name,
-      'notes': notes,
+      'paciente_id': patientId,
+      'fecha': fecha.toIso8601String(),
+      'hora': hora,
+      'motivo': motivo,
     };
   }
 }

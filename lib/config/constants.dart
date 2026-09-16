@@ -2,7 +2,7 @@
 /// FILE: constants.dart
 /// PURPOSE: Constantes globales del sistema StockMind
 /// STATUS: READY
-/// NEXT PHASE: Cargar variables dinámicas desde .env en Fase 2
+/// NEXT PHASE: Ampliar constantes del módulo admin/warehouse en Fase 2
 /// ═════════════════════════════════════════════
 
 // ╔════════════════════════╗
@@ -21,8 +21,6 @@ class AppConstants {
   static const String ROLE_WAREHOUSE = 'WAREHOUSE';
   static const String ROLE_CLINIC = 'CLINIC';
 
-  // URLs de endpoints (PLACEHOLDERS para Fase 2)
-  // TODO: Conectar a Supabase en fase 2
-  static const String SUPABASE_URL_PLACEHOLDER = 'https://placeholder.supabase.co';
-  static const String SUPABASE_ANON_KEY_PLACEHOLDER = 'placeholder_anon_key';
+  // NOTE: Las credenciales reales de Supabase (URL + anon key) se cargan
+  // desde el archivo .env a través de lib/config/app_env.dart (AppEnv).
 }
