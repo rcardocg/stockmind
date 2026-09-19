@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../config/theme.dart';
 import '../models/patient_model.dart';
 
 // ╔════════════════════════╗
@@ -30,14 +31,14 @@ class PatientCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: AppTheme.borderSubtle),
       ),
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFF0D9488).withOpacity(0.1),
-          foregroundColor: const Color(0xFF0D9488),
+          backgroundColor: AppTheme.primarySoft,
+          foregroundColor: AppTheme.primary,
           child: const Icon(Icons.person_rounded),
         ),
         title: Text(
@@ -52,11 +53,11 @@ class PatientCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               patient.email ?? 'Sin correo registrado',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
             ),
           ],
         ),
-        trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.textMuted),
       ),
     );
   }

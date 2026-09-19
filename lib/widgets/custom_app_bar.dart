@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../config/theme.dart';
 import '../models/enums.dart';
 import '../navigation/route_names.dart';
 import '../providers/auth_provider.dart';
@@ -63,7 +64,7 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF64748B),
+                color: AppTheme.textSecondary,
                 letterSpacing: 0.5,
               ),
             ),
@@ -72,7 +73,7 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
       actions: [
         IconButton(
           tooltip: 'Cerrar Sesión',
-          icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+          icon: Icon(Icons.logout_rounded, color: AppTheme.error),
           onPressed: () => _handleLogout(context, ref),
         ),
       ],

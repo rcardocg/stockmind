@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/route_names.dart';
 import '../../utils/app_logger.dart';
@@ -88,7 +89,7 @@ class _ClinicHomeScreenState extends State<ClinicHomeScreen> {
                       ),
                       const SizedBox(height: 16),
                       ListTile(
-                        leading: const Icon(Icons.people_alt_rounded, color: Color(0xFF0D9488)),
+                        leading: const Icon(Icons.people_alt_rounded, color: AppTheme.primary),
                         title: const Text('Directorio de Pacientes'),
                         subtitle: const Text('Ver expedientes y datos de contacto'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
@@ -96,7 +97,7 @@ class _ClinicHomeScreenState extends State<ClinicHomeScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.calendar_month_rounded, color: Color(0xFF0D9488)),
+                        leading: const Icon(Icons.calendar_month_rounded, color: AppTheme.primary),
                         title: const Text('Gestión de Citas'),
                         subtitle: const Text('Agenda y estado de consultas'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),

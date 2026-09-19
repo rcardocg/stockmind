@@ -49,8 +49,6 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
         role: UserRole.CLINIC,
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF0D9488),
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Nuevo Paciente'),
         onPressed: () => Navigator.pushNamed(context, RouteNames.ADD_PATIENT),

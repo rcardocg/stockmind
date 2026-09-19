@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 
+import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
 import '../../models/enums.dart';
 import '../../models/patient_model.dart';
@@ -178,9 +179,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   child: const Text('Cancelar'),
                 ),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D9488),
-                  ),
+                  style: FilledButton.styleFrom(),
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       Navigator.pop(context, true);
@@ -249,8 +248,6 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
         role: UserRole.CLINIC,
       ),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF0D9488),
-        foregroundColor: Colors.white,
         icon: const Icon(Icons.event_available_rounded),
         label: const Text('Nueva Cita'),
         onPressed: _isSaving ? null : _showNuevaCita,
@@ -295,15 +292,15 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   ),
                   calendarStyle: const CalendarStyle(
                     todayDecoration: BoxDecoration(
-                      color: Color(0xFF0D9488),
+                      color: AppTheme.secondarySoft,
                       shape: BoxShape.circle,
                     ),
                     selectedDecoration: BoxDecoration(
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.primary,
                       shape: BoxShape.circle,
                     ),
                     markerDecoration: BoxDecoration(
-                      color: Color(0xFF0D9488),
+                      color: AppTheme.secondary,
                       shape: BoxShape.circle,
                     ),
                     outsideDaysVisible: false,
@@ -323,7 +320,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   child: Row(
                     children: [
                       const Icon(Icons.event_rounded,
-                          size: 18, color: Color(0xFF0D9488)),
+                          size: 18, color: AppTheme.primary),
                       const SizedBox(width: 8),
                       Text(
                         'Citas del ${_selectedDay.day}/${_selectedDay.month}/${_selectedDay.year}'
@@ -338,7 +335,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(_errorMessage,
-                        style: const TextStyle(color: Colors.red, fontSize: 13)),
+                        style: const TextStyle(color: AppTheme.error, fontSize: 13)),
                   ),
                 const SizedBox(height: 4),
                 if (dayEvents.isEmpty)
@@ -346,7 +343,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                     padding: EdgeInsets.all(24),
                     child: Center(
                       child: Text('Sin citas para este día.',
-                          style: TextStyle(color: Color(0xFF64748B))),
+                          style: TextStyle(color: AppTheme.textSecondary)),
                     ),
                   )
                 else

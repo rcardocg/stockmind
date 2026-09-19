@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../config/theme.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -29,9 +30,9 @@ class CustomBottomNavBar extends StatelessWidget {
     return BottomNavigationBar(
       currentIndex: currentIndex,
       onTap: onTap,
-      type: BottomNavigationBarType.fixed,
-      selectedItemColor: const Color(0xFF1E3A8A),
-      unselectedItemColor: const Color(0xFF94A3B8),
+      selectedItemColor: AppTheme.primary,
+      unselectedItemColor: AppTheme.textMuted,
+      backgroundColor: AppTheme.surface,
       items: items,
     );
   }

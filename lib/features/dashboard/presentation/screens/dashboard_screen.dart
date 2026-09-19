@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/core/routes/app_routes.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -17,7 +18,7 @@ class DashboardScreen extends StatelessWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade600,
+              backgroundColor: AppTheme.error,
             ),
             onPressed: () {
               Navigator.of(dialogContext).pop();
@@ -69,7 +70,7 @@ class DashboardScreen extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Cerrar sesión',
-            icon: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+            icon: const Icon(Icons.logout_rounded, color: AppTheme.error),
             onPressed: () => _handleLogout(context),
           ),
           const SizedBox(width: 8),
@@ -86,14 +87,7 @@ class DashboardScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      theme.colorScheme.primary,
-                      const Color(0xFF1E40AF),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  gradient: AppTheme.primaryGradient,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
@@ -118,7 +112,7 @@ class DashboardScreen extends StatelessWidget {
                     Text(
                       'Has iniciado sesión correctamente. Aquí se desplegará el módulo principal de inventario.',
                       style: TextStyle(
-                        color: Color(0xFFE2E8F0),
+                        color: AppTheme.borderSubtle,
                         fontSize: 14,
                       ),
                     ),
@@ -132,7 +126,7 @@ class DashboardScreen extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
@@ -153,25 +147,25 @@ class DashboardScreen extends StatelessWidget {
                         title: 'Total Items',
                         value: '1,248',
                         icon: Icons.category_rounded,
-                        color: Color(0xFF1E3A8A),
+                        color: AppTheme.primary,
                       ),
                       _MetricCard(
                         title: 'Stock Bajo',
                         value: '12',
                         icon: Icons.warning_amber_rounded,
-                        color: Color(0xFFE11D48),
+                        color: AppTheme.error,
                       ),
                       _MetricCard(
                         title: 'Entradas Hoy',
                         value: '45',
                         icon: Icons.arrow_downward_rounded,
-                        color: Color(0xFF0D9488),
+                        color: AppTheme.secondary,
                       ),
                       _MetricCard(
                         title: 'Salidas Hoy',
                         value: '30',
                         icon: Icons.arrow_upward_rounded,
-                        color: Color(0xFFEA580C),
+                        color: AppTheme.warning,
                       ),
                     ],
                   );
@@ -185,7 +179,7 @@ class DashboardScreen extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
@@ -244,9 +238,9 @@ class _MetricCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppTheme.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -268,14 +262,14 @@ class _MetricCard extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
+                  color: AppTheme.textPrimary,
                 ),
               ),
               Text(
                 title,
                 style: const TextStyle(
                   fontSize: 12,
-                  color: Color(0xFF64748B),
+                  color: AppTheme.textSecondary,
                 ),
               ),
             ],
@@ -305,13 +299,13 @@ class _QuickActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: AppTheme.borderSubtle),
         ),
         child: Column(
           children: [
-            Icon(icon, color: const Color(0xFF1E3A8A), size: 24),
+            Icon(icon, color: AppTheme.primary, size: 24),
             const SizedBox(height: 8),
             Text(
               label,
@@ -319,7 +313,7 @@ class _QuickActionButton extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF334155),
+                color: AppTheme.textLabel,
               ),
             ),
           ],

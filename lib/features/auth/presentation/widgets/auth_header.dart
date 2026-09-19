@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stockmind/config/theme.dart';
 
 class AuthHeader extends StatelessWidget {
   final String title;
@@ -36,7 +37,7 @@ class AuthHeader extends StatelessWidget {
           style: const TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: AppTheme.textPrimary,
             letterSpacing: -0.5,
           ),
         ),
@@ -46,7 +47,7 @@ class AuthHeader extends StatelessWidget {
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 15,
-            color: Color(0xFF64748B),
+            color: AppTheme.textSecondary,
           ),
         ),
       ],

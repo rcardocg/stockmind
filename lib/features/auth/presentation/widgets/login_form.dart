@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/core/routes/app_routes.dart';
 import 'package:stockmind/core/widgets/custom_button.dart';
 import 'package:stockmind/core/widgets/custom_text_field.dart';
@@ -93,7 +94,7 @@ class _LoginFormState extends State<LoginForm> {
             suffixIcon: IconButton(
               icon: Icon(
                 _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                color: const Color(0xFF64748B),
+                color: AppTheme.textSecondary,
                 size: 20,
               ),
               onPressed: () {
@@ -116,7 +117,7 @@ class _LoginFormState extends State<LoginForm> {
               child: const Text(
                 '¿Olvidaste tu contraseña?',
                 style: TextStyle(
-                  color: Color(0xFF1E3A8A),
+                  color: AppTheme.primary,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),

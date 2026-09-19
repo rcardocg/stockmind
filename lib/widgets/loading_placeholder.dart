@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../config/theme.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -28,7 +29,7 @@ class LoadingPlaceholder extends StatelessWidget {
         children: [
           const CircularProgressIndicator(
             strokeWidth: 3,
-            valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1E3A8A)),
+            valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
           ),
           const SizedBox(height: 16),
           Text(
@@ -36,7 +37,7 @@ class LoadingPlaceholder extends StatelessWidget {
             style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: Color(0xFF64748B),
+              color: AppTheme.textSecondary,
             ),
           ),
         ],

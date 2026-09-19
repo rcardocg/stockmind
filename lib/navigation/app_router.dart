@@ -18,9 +18,10 @@ import '../screens/clinic/appointments_screen.dart';
 import '../screens/clinic/clinic_home_screen.dart';
 import '../screens/clinic/patient_detail_screen.dart';
 import '../screens/clinic/patients_list_screen.dart';
-import '../screens/warehouse/add_medicine_screen.dart';
-import '../screens/warehouse/medicines_list_screen.dart';
-import '../screens/warehouse/movements_screen.dart';
+import '../screens/warehouse/inventory_list_screen.dart';
+import '../screens/warehouse/lots_screen.dart';
+import '../screens/warehouse/register_product_screen.dart';
+import '../screens/warehouse/shelves_screen.dart';
 import '../screens/warehouse/warehouse_home_screen.dart';
 import 'route_names.dart';
 
@@ -52,9 +53,10 @@ class AppRouter {
 
         // Warehouse
         RouteNames.WAREHOUSE_HOME: (context) => const WarehouseHomeScreen(),
-        RouteNames.MEDICINES_LIST: (context) => const MedicinesListScreen(),
-        RouteNames.ADD_MEDICINE: (context) => const AddMedicineScreen(),
-        RouteNames.MOVEMENTS: (context) => const MovementsScreen(),
+        RouteNames.INVENTORY_LIST: (context) => const InventoryListScreen(),
+        RouteNames.REGISTER_PRODUCT: (context) => const RegisterProductScreen(),
+        RouteNames.LOTS: (context) => const LotsScreen(),
+        RouteNames.SHELVES: (context) => const ShelvesScreen(),
 
         // Clinic
         RouteNames.CLINIC_HOME: (context) => const ClinicHomeScreen(),

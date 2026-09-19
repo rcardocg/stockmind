@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/theme.dart';
 import '../../models/consulta_model.dart';
 import '../../models/patient_model.dart';
 import '../../providers/consulta_provider.dart';
@@ -33,7 +34,8 @@ class PatientDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<PatientDetailScreen> createState() => _PatientDetailScreenState();
 }
 
-class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
+class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
+    with SingleTickerProviderStateMixin {
   // ╔═══════════════════════════════════════╗
   // ║ VARIABLES DE ESTADO
   // ╚═══════════════════════════════════════╝
@@ -41,6 +43,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
   late bool _isEditing = false;
   bool _isSaving = false;
   String _errorMessage = '';
+
+  late final TabController _tabController;
+  int _tabIndex = 0;
 
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _expedienteCtrl;
@@ -63,6 +68,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (_tabIndex != _tabController.index) {
+        setState(() => _tabIndex = _tabController.index);
+      }
+    });
     _syncControllers();
     AppLogger.log('PATIENT_DETAIL: Expediente de ${widget.patient.nombre}');
   }
@@ -97,6 +108,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
     _dpiCtrl.dispose();
     _seguroCompaniaCtrl.dispose();
     _seguroPolizaCtrl.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
@@ -190,7 +202,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE11D48),
+              backgroundColor: AppTheme.error,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
@@ -210,23 +222,35 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
     }
   }
 
-  Future<void> _showNuevaConsulta() async {
-    final newConsulta = await showDialog<Consulta>(
+  Future<void> _showConsultaForm([Consulta? consulta]) async {
+    final isEditing = consulta != null;
+    final result = await showDialog<Consulta>(
       context: context,
-      builder: (context) => _ConsultaFormDialog(pacienteId: _patient.id),
+      builder: (context) => _ConsultaDialog(
+        pacienteId: _patient.id,
+        consultaOriginal: consulta,
+      ),
     );
-    if (newConsulta == null || !mounted) return;
+    if (result == null || !mounted) return;
     try {
-      await ref
-          .read(consultasProvider(_patient.id).notifier)
-          .addConsulta(newConsulta);
+      final notifier = ref.read(consultasProvider(_patient.id).notifier);
+      if (isEditing) {
+        await notifier.updateConsulta(result);
+      } else {
+        await notifier.addConsulta(result);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo registrar la consulta: $e')),
+          SnackBar(
+            content: Text(isEditing
+                ? 'No se pudo actualizar la consulta: $e'
+                : 'No se pudo registrar la consulta: $e'),
+          ),
         );
       }
-      AppLogger.error('ERROR_ADD_CONSULTA', e);
+      AppLogger.error(
+          isEditing ? 'ERROR_UPDATE_CONSULTA' : 'ERROR_ADD_CONSULTA', e);
     }
   }
 
@@ -245,7 +269,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFE11D48),
+              backgroundColor: AppTheme.error,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
@@ -275,8 +299,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
   Widget _infoRow(IconData icon, String label, String value) {
     return ListTile(
       dense: true,
-      leading: Icon(icon, size: 20, color: const Color(0xFF0D9488)),
-      title: Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+      leading: Icon(icon, size: 20, color: AppTheme.primary),
+      title: Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
       subtitle: Text(
         value,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
@@ -308,7 +332,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(_errorMessage,
-                  style: const TextStyle(color: Colors.red, fontSize: 13)),
+                  style: const TextStyle(color: AppTheme.error, fontSize: 13)),
             ),
           ],
         ],
@@ -445,7 +469,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
           if (_errorMessage.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(_errorMessage,
-                style: const TextStyle(color: Colors.red, fontSize: 13)),
+                style: const TextStyle(color: AppTheme.error, fontSize: 13)),
           ],
         ],
       ),
@@ -473,14 +497,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(Icons.medical_services_outlined,
-                      size: 48, color: Color(0xFF94A3B8)),
+                      size: 48, color: AppTheme.textMuted),
                   const SizedBox(height: 12),
                   const Text('Sin consultas registradas.'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _showNuevaConsulta,
-                    style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF0D9488)),
+                    onPressed: _showConsultaForm,
                     icon: const Icon(Icons.add_rounded),
                     label: const Text('Nueva Consulta'),
                   ),
@@ -499,6 +521,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
                   final consulta = consultas[index];
                   return ConsultaCard(
                     consulta: consulta,
+                    onEdit: () => _showConsultaForm(consulta),
                     onDelete: () => _confirmDeleteConsulta(consulta),
                   );
                 },
@@ -515,107 +538,130 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen> {
   // ╚═══════════════════════════════════════╝
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF0F172A),
-          foregroundColor: Colors.white,
-          title: Text(_patient.nombre,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          bottom: const TabBar(
-            indicatorColor: Color(0xFF0D9488),
-            labelColor: Colors.white,
-            unselectedLabelColor: Color(0xFF94A3B8),
-            tabs: [
-              Tab(text: 'Información'),
-              Tab(text: 'Consultas'),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _buildInformacionTab(),
-            _buildConsultasTab(),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_patient.nombre,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(text: 'Información'),
+            Tab(text: 'Consultas'),
           ],
         ),
-        floatingActionButton: _isEditing
-            ? null
-            : FloatingActionButton.extended(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-                icon: const Icon(Icons.medical_information_rounded),
-                label: const Text('Nueva Consulta'),
-                onPressed: _showNuevaConsulta,
-              ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isSaving ? null : _toggleEdit,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0D9488),
-                      side: const BorderSide(color: Color(0xFF0D9488)),
-                    ),
-                    icon: Icon(_isEditing ? Icons.save_rounded : Icons.edit_rounded),
-                    label: Text(_isEditing
-                        ? (_isSaving ? 'Guardando…' : 'Guardar Cambios')
-                        : 'Editar Datos'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                IconButton.filled(
-                  tooltip: 'Eliminar paciente',
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFE11D48),
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.delete_forever_rounded),
-                  onPressed: _isSaving ? null : _confirmDelete,
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildInformacionTab(),
+          _buildConsultasTab(),
+        ],
+      ),
+      floatingActionButton: _isEditing
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.medical_information_rounded),
+              label: const Text('Nueva Consulta'),
+              onPressed: _showConsultaForm,
+            ),
+      bottomNavigationBar: _tabIndex == 0
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _isSaving ? null : _toggleEdit,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
+                        ),
+                        icon: Icon(_isEditing
+                            ? Icons.save_rounded
+                            : Icons.edit_rounded),
+                        label: Text(_isEditing
+                            ? (_isSaving ? 'Guardando…' : 'Guardar Cambios')
+                            : 'Editar Datos'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton.filled(
+                      tooltip: 'Eliminar paciente',
+                      style: IconButton.styleFrom(
+                        backgroundColor: AppTheme.error,
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.delete_forever_rounded),
+                      onPressed: _isSaving ? null : _confirmDelete,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
 
 // ╔════════════════════════════════════════════
-// ║ DIALOG: NUEVA CONSULTA
+// ║ DIALOG: NUEVA / EDICIÓN DE CONSULTA
 // ╚════════════════════════════════════════════
 
-/// Formulario (modal) para registrar una consulta obstétrica.
-class _ConsultaFormDialog extends StatefulWidget {
+/// Formulario (modal) para registrar o editar una consulta obstétrica.
+/// Si recibe `consultaOriginal`, precarga los datos y al guardar conserva
+/// el mismo `id`. Aplica un ancho fijo para que el contenido (ej. palabras
+/// largas) no modifique el tamaño del diálogo.
+class _ConsultaDialog extends StatefulWidget {
   final String pacienteId;
+  final Consulta? consultaOriginal;
 
-  const _ConsultaFormDialog({required this.pacienteId});
+  const _ConsultaDialog({required this.pacienteId, this.consultaOriginal});
 
   @override
-  State<_ConsultaFormDialog> createState() => _ConsultaFormDialogState();
+  State<_ConsultaDialog> createState() => _ConsultaDialogState();
 }
 
-class _ConsultaFormDialogState extends State<_ConsultaFormDialog> {
+class _ConsultaDialogState extends State<_ConsultaDialog> {
   final _formKey = GlobalKey<FormState>();
-  DateTime _fecha = DateTime.now();
-  DateTime? _fpp;
+  late DateTime _fecha;
+  late DateTime? _fpp;
 
-  final _gCtrl = TextEditingController();
-  final _pCtrl = TextEditingController();
-  final _aCtrl = TextEditingController();
-  final _cCtrl = TextEditingController();
-  final _urCtrl = TextEditingController();
-  final _pesoCtrl = TextEditingController();
-  final _paCtrl = TextEditingController();
-  final _auCtrl = TextEditingController();
-  final _fcfCtrl = TextEditingController();
-  final _dxCtrl = TextEditingController();
-  final _ttoCtrl = TextEditingController();
-  final _planCtrl = TextEditingController();
+  late final TextEditingController _gCtrl;
+  late final TextEditingController _pCtrl;
+  late final TextEditingController _aCtrl;
+  late final TextEditingController _cCtrl;
+  late final TextEditingController _urCtrl;
+  late final TextEditingController _pesoCtrl;
+  late final TextEditingController _paCtrl;
+  late final TextEditingController _auCtrl;
+  late final TextEditingController _fcfCtrl;
+  late final TextEditingController _dxCtrl;
+  late final TextEditingController _ttoCtrl;
+  late final TextEditingController _planCtrl;
+
+  bool get _isEditing => widget.consultaOriginal != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.consultaOriginal;
+    _fecha = c?.fechaConsulta ?? DateTime.now();
+    _fpp = c?.fpp;
+
+    _gCtrl = TextEditingController(text: c?.g ?? '');
+    _pCtrl = TextEditingController(text: c?.p ?? '');
+    _aCtrl = TextEditingController(text: c?.a ?? '');
+    _cCtrl = TextEditingController(text: c?.c ?? '');
+    _urCtrl = TextEditingController(text: c?.ur ?? '');
+    _pesoCtrl = TextEditingController(text: c?.peso ?? '');
+    _paCtrl = TextEditingController(text: c?.presionArterial ?? '');
+    _auCtrl = TextEditingController(text: c?.alturaUterina ?? '');
+    _fcfCtrl = TextEditingController(text: c?.frecuenciaFetal ?? '');
+    _dxCtrl = TextEditingController(text: c?.diagnostico ?? '');
+    _ttoCtrl = TextEditingController(text: c?.tratamiento ?? '');
+    _planCtrl = TextEditingController(text: c?.plan ?? '');
+  }
 
   @override
   void dispose() {
@@ -662,7 +708,8 @@ class _ConsultaFormDialogState extends State<_ConsultaFormDialog> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     final consulta = Consulta(
-      id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+      id: widget.consultaOriginal?.id ??
+          'pending-${DateTime.now().microsecondsSinceEpoch}',
       pacienteId: widget.pacienteId,
       fechaConsulta: _fecha,
       g: _emptiable(_gCtrl),
@@ -702,83 +749,115 @@ class _ConsultaFormDialogState extends State<_ConsultaFormDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Nueva Consulta',
-          style: TextStyle(fontWeight: FontWeight.bold)),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: _pickFecha,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Fecha de consulta',
-                      border: OutlineInputBorder(),
-                      isDense: true),
-                  child: Text(
-                      '${_fecha.day}/${_fecha.month}/${_fecha.year}'),
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
+      backgroundColor: AppTheme.surface,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: AppTheme.borderSubtle),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+              child: Text(
+                _isEditing ? 'Editar Consulta' : 'Nueva Consulta',
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        onTap: _pickFecha,
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                              labelText: 'Fecha de consulta',
+                              border: OutlineInputBorder(),
+                              isDense: true),
+                          child: Text(
+                              '${_fecha.day}/${_fecha.month}/${_fecha.year}'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(child: _field(_gCtrl, 'G')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_pCtrl, 'P')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_aCtrl, 'A')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_cCtrl, 'C')),
+                        ],
+                      ),
+                      InkWell(
+                        onTap: _pickFpp,
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                              labelText: 'FPP (fecha probable de parto)',
+                              border: OutlineInputBorder(),
+                              isDense: true),
+                          child: Text(_fpp == null
+                              ? 'Seleccionar…'
+                              : '${_fpp!.day}/${_fpp!.month}/${_fpp!.year}'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _field(_urCtrl, 'UR'),
+                      _field(_pesoCtrl, 'Peso (kg)',
+                          keyboardType: TextInputType.number),
+                      Row(
+                        children: [
+                          Expanded(child: _field(_paCtrl, 'Presión arterial')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_auCtrl, 'Altura uterina (cm)')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_fcfCtrl, 'Frecuencia fetal')),
+                        ],
+                      ),
+                      _field(_dxCtrl, 'Diagnóstico', maxLines: 2),
+                      _field(_ttoCtrl, 'Tratamiento', maxLines: 2),
+                      _field(_planCtrl, 'Plan', maxLines: 2),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Expanded(child: _field(_gCtrl, 'G')),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancelar'),
+                  ),
                   const SizedBox(width: 8),
-                  Expanded(child: _field(_pCtrl, 'P')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _field(_aCtrl, 'A')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _field(_cCtrl, 'C')),
+                  FilledButton.icon(
+                    onPressed: _submit,
+                    icon: const Icon(Icons.save_rounded, size: 18),
+                    label: Text(_isEditing ? 'Guardar cambios' : 'Guardar'),
+                  ),
                 ],
               ),
-              InkWell(
-                onTap: _pickFpp,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'FPP (fecha probable de parto)',
-                      border: OutlineInputBorder(),
-                      isDense: true),
-                  child: Text(_fpp == null
-                      ? 'Seleccionar…'
-                      : '${_fpp!.day}/${_fpp!.month}/${_fpp!.year}'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              _field(_urCtrl, 'UR'),
-              _field(_pesoCtrl, 'Peso (kg)', keyboardType: TextInputType.number),
-              Row(
-                children: [
-                  Expanded(child: _field(_paCtrl, 'Presión arterial')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _field(_auCtrl, 'Altura uterina (cm)')),
-                  const SizedBox(width: 8),
-                  Expanded(child: _field(_fcfCtrl, 'Frecuencia fetal')),
-                ],
-              ),
-              _field(_dxCtrl, 'Diagnóstico', maxLines: 2),
-              _field(_ttoCtrl, 'Tratamiento', maxLines: 2),
-              _field(_planCtrl, 'Plan', maxLines: 2),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF0D9488),
-          ),
-          onPressed: _submit,
-          icon: const Icon(Icons.save_rounded, size: 18),
-          label: const Text('Guardar'),
-        ),
-      ],
     );
   }
 }

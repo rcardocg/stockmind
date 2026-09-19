@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/auth_provider.dart';
@@ -125,12 +126,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade50,
+                        color: AppTheme.errorSoft,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         errorMessage,
-                        style: TextStyle(color: Colors.red.shade800, fontSize: 13),
+                        style: const TextStyle(color: AppTheme.error, fontSize: 13),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -189,8 +190,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   ElevatedButton(
                     onPressed: isLoading ? null : _handleSignup,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E3A8A),
-                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                     ),
                     child: isLoading

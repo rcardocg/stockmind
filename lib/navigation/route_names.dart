@@ -18,9 +18,10 @@ class RouteNames {
 
   // Warehouse Module Routes
   static const String WAREHOUSE_HOME = '/warehouse/home';
-  static const String MEDICINES_LIST = '/warehouse/medicines';
-  static const String ADD_MEDICINE = '/warehouse/add-medicine';
-  static const String MOVEMENTS = '/warehouse/movements';
+  static const String INVENTORY_LIST = '/warehouse/inventory';
+  static const String REGISTER_PRODUCT = '/warehouse/register-product';
+  static const String LOTS = '/warehouse/lots';
+  static const String SHELVES = '/warehouse/shelves';
 
   // Clinic Module Routes
   static const String CLINIC_HOME = '/clinic/home';

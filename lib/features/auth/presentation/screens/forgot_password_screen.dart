@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/core/widgets/custom_button.dart';
 import 'package:stockmind/core/widgets/custom_text_field.dart';
 import 'package:stockmind/features/auth/services/auth_service.dart';
@@ -54,7 +55,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Se han enviado las instrucciones a tu correo electrónico.'),
-        backgroundColor: Color(0xFF0D9488),
+        backgroundColor: AppTheme.primary,
       ),
     );
   }
@@ -76,10 +77,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Card(
                 elevation: 0,
-                color: Colors.white,
+                color: AppTheme.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                  side: const BorderSide(color: AppTheme.borderSubtle),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 36.0),
@@ -90,13 +91,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         width: 72,
                         height: 72,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF1E3A8A).withOpacity(0.1),
+                          color: AppTheme.primarySoft,
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.lock_reset_rounded,
                           size: 38,
-                          color: Color(0xFF1E3A8A),
+                          color: AppTheme.primary,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -106,7 +107,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F172A),
+                          color: AppTheme.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -115,7 +116,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 14,
-                          color: Color(0xFF64748B),
+                          color: AppTheme.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 32),
@@ -141,12 +142,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.arrow_back, size: 16, color: Color(0xFF64748B)),
+                            Icon(Icons.arrow_back, size: 16, color: AppTheme.textSecondary),
                             SizedBox(width: 6),
                             Text(
                               'Volver al inicio de sesión',
                               style: TextStyle(
-                                color: Color(0xFF64748B),
+                                color: AppTheme.textSecondary,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

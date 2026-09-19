@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../models/patient_model.dart';
 import '../../providers/patient_provider.dart';
@@ -358,14 +359,13 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
               const SizedBox(height: 16),
               Text(
                 _errorMessage,
-                style: const TextStyle(color: Colors.red, fontSize: 13),
+                style: const TextStyle(color: AppTheme.error, fontSize: 13),
               ),
             ],
             const SizedBox(height: 24),
             FilledButton.icon(
               onPressed: _isSaving ? null : _save,
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
                 padding: const EdgeInsets.symmetric(vertical: 14),
               ),
               icon: _isSaving

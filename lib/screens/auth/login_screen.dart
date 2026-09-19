@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/app_router.dart';
 import '../../navigation/route_names.dart';
@@ -161,57 +162,76 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Card(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Color(0xFFE2E8F0)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(28.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Header
-                      const Center(
-                        child: Column(
-                          children: [
-                            Icon(Icons.inventory_2_rounded, size: 48, color: Color(0xFF1E3A8A)),
-                            SizedBox(height: 12),
-                            Text(
-                              'StockMind',
-                              style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Gestión Modular de Almacén y Clínica',
-                              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
-                            ),
-                          ],
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: AppTheme.authBackgroundGradient,
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Card(
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: const BorderSide(color: AppTheme.borderSubtle),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Header
+                        Center(
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: const BoxDecoration(
+                                  gradient: AppTheme.primaryGradient,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.inventory_2_rounded,
+                                  size: 34,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'StockMind',
+                                style: TextStyle(
+                                    fontSize: 26, fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Gestión Modular de Almacén y Clínica',
+                                style: TextStyle(
+                                    color: AppTheme.textSecondary, fontSize: 13),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 24),
+                        const SizedBox(height: 24),
 
-                      if (errorMessage.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(8),
+                        if (errorMessage.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.errorSoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              errorMessage,
+                              style: const TextStyle(
+                                  color: AppTheme.error, fontSize: 13),
+                            ),
                           ),
-                          child: Text(
-                            errorMessage,
-                            style: TextStyle(color: Colors.red.shade800, fontSize: 13),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
+                          const SizedBox(height: 16),
+                        ],
 
                       // Campos de inicio de sesión
                       TextFormField(
@@ -257,8 +277,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ElevatedButton(
                         onPressed: isLoading ? null : _handleLogin,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E3A8A),
-                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                         child: isLoading
@@ -291,13 +309,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       // NO TOCAR: enlaces de desarrollo para entrar sin
                       // usuario creado en Supabase Auth. Quitar sólo cuando
                       // existan usuarios reales para iniciar sesión.
-                      const Divider(color: Color(0xFFE2E8F0)),
+                      const Divider(color: AppTheme.borderSubtle),
                       const SizedBox(height: 4),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const Icon(Icons.emergency_rounded,
-                              size: 14, color: Color(0xFFB45309)),
+                              size: 14, color: AppTheme.warning),
                           const SizedBox(width: 6),
                           const Text(
                             'DEV LOGIN · NO TOCAR',
@@ -305,7 +323,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
                               letterSpacing: 0.8,
-                              color: Color(0xFFB45309),
+                              color: AppTheme.warning,
                             ),
                           ),
                         ],
@@ -314,7 +332,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       const Text(
                         'Acceso rápido sin iniciar sesión (sin credenciales).',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
@@ -322,8 +340,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         icon: const Icon(Icons.local_hospital_outlined, size: 18),
                         label: const Text('Entrar como CLINIC'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0D9488),
-                          side: const BorderSide(color: Color(0xFF0D9488)),
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -332,8 +350,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         icon: const Icon(Icons.warehouse_outlined, size: 18),
                         label: const Text('Entrar como WAREHOUSE'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF1E3A8A),
-                          side: const BorderSide(color: Color(0xFF1E3A8A)),
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -342,8 +360,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
                         label: const Text('Entrar como ADMIN'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF6D28D9),
-                          side: const BorderSide(color: Color(0xFF6D28D9)),
+                          foregroundColor: AppTheme.brandPurple,
+                          side: const BorderSide(color: AppTheme.brandPurple),
                         ),
                       ),
                     ],
@@ -354,6 +372,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }

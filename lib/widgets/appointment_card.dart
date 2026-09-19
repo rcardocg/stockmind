@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../config/theme.dart';
 import '../models/appointment_model.dart';
 
 // ╔════════════════════════╗
@@ -32,7 +33,7 @@ class AppointmentCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: AppTheme.borderSubtle),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -41,7 +42,7 @@ class AppointmentCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.event_available_outlined, size: 18, color: Color(0xFF64748B)),
+                const Icon(Icons.event_available_outlined, size: 18, color: AppTheme.textSecondary),
                 const SizedBox(width: 6),
                 Text(
                   'Paciente: ${patientName ?? appointment.patientId}',
@@ -52,24 +53,24 @@ class AppointmentCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(Icons.calendar_today_outlined, size: 16, color: Color(0xFF64748B)),
+                const Icon(Icons.calendar_today_outlined, size: 16, color: AppTheme.textSecondary),
                 const SizedBox(width: 6),
                 Text(
                   'Fecha: ${appointment.fecha.day}/${appointment.fecha.month}/${appointment.fecha.year}',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(width: 16),
-                const Icon(Icons.schedule_rounded, size: 16, color: Color(0xFF64748B)),
+                const Icon(Icons.schedule_rounded, size: 16, color: AppTheme.textSecondary),
                 const SizedBox(width: 6),
                 Text(
                   'Hora: ${appointment.hora}',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
                 ),
               ],
             ),
             if (appointment.motivo != null && appointment.motivo!.isNotEmpty) ...[
               const SizedBox(height: 8),
-              const Divider(height: 16, color: Color(0xFFE2E8F0)),
+              const Divider(height: 16, color: AppTheme.borderSubtle),
               Text(
                 'Motivo: ${appointment.motivo}',
                 style: const TextStyle(fontSize: 12, fontStyle: FontStyle.italic),

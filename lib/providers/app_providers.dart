@@ -10,8 +10,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../repositories/appointment_repository.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/consulta_repository.dart';
-import '../repositories/medicine_repository.dart';
+import '../repositories/inventory_repository.dart';
+import '../repositories/lot_repository.dart';
 import '../repositories/patient_repository.dart';
+import '../repositories/shelf_repository.dart';
 import '../services/auth_service.dart';
 import '../services/supabase_service.dart';
 
@@ -34,9 +36,23 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(authService: ref.watch(authServiceProvider));
 });
 
-/// PLACEHOLDER: el módulo warehouse se completa en Fase 2 (sin BD por ahora).
-final medicineRepositoryProvider = Provider<MedicineRepository>((ref) {
-  return MedicineRepository();
+/// Repositorio del catálogo de inventario (warehouse).
+final inventoryRepositoryProvider = Provider<InventoryRepository>((ref) {
+  return InventoryRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
+});
+
+final shelfRepositoryProvider = Provider<ShelfRepository>((ref) {
+  return ShelfRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
+});
+
+final lotRepositoryProvider = Provider<LotRepository>((ref) {
+  return LotRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
 });
 
 final patientRepositoryProvider = Provider<PatientRepository>((ref) {

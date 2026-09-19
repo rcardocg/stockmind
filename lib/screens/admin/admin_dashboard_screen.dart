@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/route_names.dart';
 import '../../utils/app_logger.dart';
@@ -88,7 +89,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const SizedBox(height: 16),
                       ListTile(
-                        leading: const Icon(Icons.manage_accounts_rounded, color: Color(0xFF1E3A8A)),
+                        leading: const Icon(Icons.manage_accounts_rounded, color: AppTheme.primary),
                         title: const Text('Gestión de Usuarios'),
                         subtitle: const Text('Administrar cuentas y asignación de roles'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
@@ -96,7 +97,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.local_hospital_rounded, color: Color(0xFF1E3A8A)),
+                        leading: const Icon(Icons.local_hospital_rounded, color: AppTheme.primary),
                         title: const Text('Gestión de Clínicas'),
                         subtitle: const Text('Sedes, configuración y sucursales'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
@@ -104,7 +105,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.warehouse_rounded, color: Color(0xFF1E3A8A)),
+                        leading: const Icon(Icons.warehouse_rounded, color: AppTheme.primary),
                         title: const Text('Vista Almacén (Acceso Admin)'),
                         subtitle: const Text('Supervisar módulo de inventario'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
@@ -112,7 +113,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const Divider(),
                       ListTile(
-                        leading: const Icon(Icons.medical_services_rounded, color: Color(0xFF1E3A8A)),
+                        leading: const Icon(Icons.medical_services_rounded, color: AppTheme.primary),
                         title: const Text('Vista Clínica (Acceso Admin)'),
                         subtitle: const Text('Supervisar módulo clínico'),
                         trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),

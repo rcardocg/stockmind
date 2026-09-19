@@ -35,6 +35,12 @@ class ConsultaNotifier extends FamilyAsyncNotifier<List<Consulta>, String> {
     await refresh();
   }
 
+  /// Actualiza una consulta existente y refresca la lista.
+  Future<void> updateConsulta(Consulta consulta) async {
+    await ref.read(consultaRepositoryProvider).updateConsulta(consulta);
+    await refresh();
+  }
+
   /// Elimina una consulta y refresca la lista.
   Future<void> deleteConsulta(String consultaId) async {
     await ref.read(consultaRepositoryProvider).deleteConsulta(consultaId);
