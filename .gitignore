@@ -1,3 +1,7 @@
+#Credentials
+.env
+.env.example
+
 # Miscellaneous
 *.class
 *.log
