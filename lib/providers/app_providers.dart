@@ -2,7 +2,7 @@
 /// FILE: app_providers.dart
 /// PURPOSE: Wiring de dependencias (services + repositories) con Riverpod
 /// STATUS: READY
-/// NEXT PHASE: Añadir repos de contactos/archivos cuando exista su servicio
+/// NEXT PHASE: Añadir repositorios de inventario vinculados con clínica
 /// ═════════════════════════════════════════════
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../repositories/appointment_repository.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/consulta_repository.dart';
+import '../repositories/especialidad_repository.dart';
 import '../repositories/inventory_repository.dart';
 import '../repositories/lot_repository.dart';
 import '../repositories/patient_repository.dart';
@@ -34,6 +35,13 @@ final authServiceProvider = Provider<AuthService>((ref) {
 /// Repositorios (abstracción sobre los servicios).
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(authService: ref.watch(authServiceProvider));
+});
+
+/// Repositorio de especialidades clínicas.
+final especialidadRepositoryProvider = Provider<EspecialidadRepository>((ref) {
+  return EspecialidadRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
 });
 
 /// Repositorio del catálogo de inventario (warehouse).

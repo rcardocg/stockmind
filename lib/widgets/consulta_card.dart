@@ -1,8 +1,8 @@
 /// ═════════════════════════════════════════════
 /// FILE: consulta_card.dart
-/// PURPOSE: Tarjeta expandible de consulta obstétrica (datos completos del control prenatal)
+/// PURPOSE: Tarjeta visual de atención médica con trazabilidad clínica completa
 /// STATUS: READY
-/// NEXT PHASE: Exploración física y síntomas expandibles en Fase 2
+/// NEXT PHASE: Exportación de receta e informe clínico en PDF
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -13,19 +13,25 @@ import '../models/consulta_model.dart';
 // ║ WIDGETS                ║
 // ╚════════════════════════╝
 
-/// Componente visual para listar consultas de un paciente.
-/// Permite expandir la tarjeta para ver el detalle completo de la consulta
-/// y acceder a las acciones de editar / eliminar por consulta.
+/// Componente visual para listar consultas clínicas.
+/// Muestra signos vitales, anamnesis, diagnóstico, tratamiento,
+/// variables ginecológicas en datos_adicionales y el resultado (Alta / Seguimiento / Derivación).
 class ConsultaCard extends StatefulWidget {
   final Consulta consulta;
+  final String? especialidadNombre;
+  final String? derivadoANombre;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final VoidCallback? onAgendarSeguimiento;
 
   const ConsultaCard({
     super.key,
     required this.consulta,
+    this.especialidadNombre,
+    this.derivadoANombre,
     this.onEdit,
     this.onDelete,
+    this.onAgendarSeguimiento,
   });
 
   @override
@@ -37,31 +43,100 @@ class _ConsultaCardState extends State<ConsultaCard> {
 
   void _toggleExpand() => setState(() => _expanded = !_expanded);
 
-  String? _value(String? v) => (v == null || v.isEmpty) ? null : v;
+  String? _value(dynamic v) {
+    if (v == null) return null;
+    final s = v.toString().trim();
+    return s.isEmpty ? null : s;
+  }
 
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
+
+  Widget _badge({
+    required String label,
+    required Color color,
+    IconData? icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _vitalChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      margin: const EdgeInsets.only(right: 6, bottom: 6),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceSecondary,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.borderSubtle),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: AppTheme.primary),
+          const SizedBox(width: 4),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      child: Text(
+        title.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          letterSpacing: 0.6,
+          color: AppTheme.textSecondary,
+        ),
+      ),
+    );
+  }
 
   Widget _detailRow(String label, String? value) {
     final v = _value(value);
     if (v == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 120,
+            width: 130,
             child: Text(
               label,
-              style: const TextStyle(
-                  fontSize: 12, color: AppTheme.textSecondary),
+              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
             ),
           ),
           Expanded(
             child: Text(
               v,
-              style: const TextStyle(
-                  fontSize: 13, color: AppTheme.textPrimary),
+              style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
             ),
           ),
         ],
@@ -71,69 +146,110 @@ class _ConsultaCardState extends State<ConsultaCard> {
 
   @override
   Widget build(BuildContext context) {
-    final consulta = widget.consulta;
+    final c = widget.consulta;
+    final isEmergencia = c.tipoConsulta == 'emergencia';
 
-    final gpaFormat = [
-      consulta.g,
-      consulta.p,
-      consulta.a,
-      consulta.c,
-    ].where((v) => v != null && v.isNotEmpty).join('/');
+    // Formato GPA ginecológico
+    final gpaFormat = [c.g, c.p, c.a, c.c]
+        .where((v) => v != null && v.isNotEmpty)
+        .join('/');
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.borderSubtle),
+        side: BorderSide(
+          color: isEmergencia ? AppTheme.error.withOpacity(0.5) : AppTheme.borderSubtle,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             onTap: _toggleExpand,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
             leading: CircleAvatar(
-              backgroundColor: AppTheme.primarySoft,
-              foregroundColor: AppTheme.primary,
-              child: const Icon(Icons.medical_information_rounded),
+              backgroundColor: isEmergencia ? AppTheme.errorSoft : AppTheme.primarySoft,
+              foregroundColor: isEmergencia ? AppTheme.error : AppTheme.primary,
+              child: Icon(isEmergencia
+                  ? Icons.emergency_rounded
+                  : Icons.medical_information_rounded),
             ),
             title: Row(
               children: [
                 Expanded(
                   child: Text(
-                    'Consulta · ${_fmtDate(consulta.fechaConsulta)}',
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 15),
+                    'Consulta · ${_fmtDate(c.fechaConsulta)}',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                 ),
+                if (isEmergencia)
+                  _badge(label: 'Emergencia', color: AppTheme.error, icon: Icons.bolt_rounded)
+                else
+                  _badge(label: 'Cita', color: AppTheme.primary, icon: Icons.calendar_today_rounded),
+                const SizedBox(width: 6),
                 AnimatedRotation(
                   turns: _expanded ? 0.5 : 0,
                   duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.expand_more_rounded,
-                      color: AppTheme.textMuted),
+                  child: const Icon(Icons.expand_more_rounded, color: AppTheme.textMuted),
                 ),
               ],
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 4),
-                if (gpaFormat.isNotEmpty)
-                  Text('G/P/A/C: $gpaFormat',
-                      style: const TextStyle(fontSize: 13)),
-                if (_value(consulta.peso) != null)
-                  Text('Peso: ${consulta.peso} kg',
-                      style: const TextStyle(fontSize: 13)),
-                if (_value(consulta.diagnostico) != null)
-                  Text('Dx: ${consulta.diagnostico}',
-                      maxLines: _expanded ? null : 1,
-                      overflow: _expanded ? null : TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 13, color: AppTheme.textSecondary)),
+                const SizedBox(height: 6),
+                if (widget.especialidadNombre != null)
+                  Text(
+                    'Especialidad: ${widget.especialidadNombre}',
+                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                  ),
+                if (_value(c.diagnostico) != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Dx: ${c.diagnostico}',
+                    maxLines: _expanded ? null : 2,
+                    overflow: _expanded ? null : TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.textPrimary),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                // Resultado badge
+                Row(
+                  children: [
+                    if (c.resultado == 'alta')
+                      _badge(label: 'Alta Médica', color: AppTheme.success, icon: Icons.check_circle_outline)
+                    else if (c.resultado == 'seguimiento' || c.requiereSeguimiento)
+                      _badge(
+                        label: c.fechaSeguimiento != null
+                            ? 'Seguimiento: ${_fmtDate(c.fechaSeguimiento!)}'
+                            : 'Requiere Seguimiento',
+                        color: AppTheme.warning,
+                        icon: Icons.replay_rounded,
+                      )
+                    else if (c.resultado == 'derivacion')
+                      _badge(
+                        label: widget.derivadoANombre != null
+                            ? 'Derivado a: ${widget.derivadoANombre}'
+                            : 'Derivación médica',
+                        color: AppTheme.secondary,
+                        icon: Icons.arrow_outward_rounded,
+                      ),
+                    if (_value(c.ubicacion) != null) ...[
+                      const SizedBox(width: 6),
+                      _badge(
+                        label: c.ubicacion!,
+                        color: AppTheme.brandPurple,
+                        icon: Icons.meeting_room_outlined,
+                      ),
+                    ],
+                  ],
+                ),
               ],
             ),
             trailing: Row(
@@ -142,7 +258,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
                 if (widget.onEdit != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    icon: const Icon(Icons.edit_outlined, size: 19),
                     color: AppTheme.primary,
                     tooltip: 'Editar consulta',
                     onPressed: widget.onEdit,
@@ -150,7 +266,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
                 if (widget.onDelete != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 19),
                     color: AppTheme.error,
                     tooltip: 'Eliminar consulta',
                     onPressed: widget.onDelete,
@@ -158,27 +274,79 @@ class _ConsultaCardState extends State<ConsultaCard> {
               ],
             ),
           ),
+          // Chips rápidos de signos vitales (siempre visibles o en resumen)
+          if (c.presionArterial != null ||
+              c.frecuenciaCardiaca != null ||
+              c.temperatura != null ||
+              c.peso != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Wrap(
+                children: [
+                  if (c.presionArterial != null && c.presionArterial!.isNotEmpty)
+                    _vitalChip(Icons.favorite_border_rounded, 'PA: ${c.presionArterial}'),
+                  if (c.frecuenciaCardiaca != null)
+                    _vitalChip(Icons.monitor_heart_outlined, 'FC: ${c.frecuenciaCardiaca} lpm'),
+                  if (c.temperatura != null)
+                    _vitalChip(Icons.thermostat_rounded, 'Temp: ${c.temperatura}°C'),
+                  if (c.peso != null)
+                    _vitalChip(Icons.scale_rounded, 'Peso: ${c.peso} kg'),
+                  if (c.altura != null)
+                    _vitalChip(Icons.height_rounded, 'Alt: ${c.altura} cm'),
+                ],
+              ),
+            ),
           if (_expanded) ...[
             const Divider(height: 1),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (gpaFormat.isNotEmpty) _detailRow('G/P/A/C', gpaFormat),
-                  if (consulta.fpp != null)
-                    _detailRow('FPP', _fmtDate(consulta.fpp!)),
-                  _detailRow('UR', consulta.ur),
-                  if (_value(consulta.peso) != null)
-                    _detailRow('Peso', '${consulta.peso} kg'),
-                  _detailRow('Presión arterial', consulta.presionArterial),
-                  if (_value(consulta.alturaUterina) != null)
-                    _detailRow('Altura uterina',
-                        '${consulta.alturaUterina} cm'),
-                  _detailRow('Frecuencia fetal', consulta.frecuenciaFetal),
-                  _detailRow('Diagnóstico', consulta.diagnostico),
-                  _detailRow('Tratamiento', consulta.tratamiento),
-                  _detailRow('Plan', consulta.plan),
+                  // Anamnesis / Motivo
+                  if (_value(c.quejaPrincipal) != null) ...[
+                    _sectionTitle('Motivo / Queja Principal'),
+                    Text(c.quejaPrincipal!, style: const TextStyle(fontSize: 13)),
+                  ],
+                  if (_value(c.antecedentes) != null ||
+                      _value(c.alergias) != null ||
+                      _value(c.medicamentosActuales) != null) ...[
+                    _sectionTitle('Antecedentes y Alergias'),
+                    _detailRow('Antecedentes', c.antecedentes),
+                    _detailRow('Alergias', c.alergias),
+                    _detailRow('Medicamentos actuales', c.medicamentosActuales),
+                  ],
+                  // Diagnóstico y Tratamiento
+                  _sectionTitle('Plan Médico'),
+                  _detailRow('Diagnóstico', c.diagnostico),
+                  _detailRow('Tratamiento', c.tratamiento),
+                  _detailRow('Observaciones', c.observaciones),
+
+                  // Variables ginecológicas en datos_adicionales
+                  if (gpaFormat.isNotEmpty ||
+                      c.fpp != null ||
+                      _value(c.ur) != null ||
+                      _value(c.alturaUterina) != null ||
+                      _value(c.frecuenciaFetal) != null) ...[
+                    _sectionTitle('Variables de Especialidad (Ginecología)'),
+                    if (gpaFormat.isNotEmpty) _detailRow('G/P/A/C', gpaFormat),
+                    if (c.fpp != null) _detailRow('FPP', _fmtDate(c.fpp!)),
+                    _detailRow('UR', c.ur),
+                    if (_value(c.alturaUterina) != null)
+                      _detailRow('Altura uterina', '${c.alturaUterina} cm'),
+                    _detailRow('Frecuencia fetal', c.frecuenciaFetal),
+                  ],
+
+                  // Botón si requiere seguimiento y aún no se agendó
+                  if ((c.requiereSeguimiento || c.resultado == 'seguimiento') &&
+                      widget.onAgendarSeguimiento != null) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: widget.onAgendarSeguimiento,
+                      icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                      label: const Text('Agendar Cita de Seguimiento'),
+                    ),
+                  ],
                 ],
               ),
             ),

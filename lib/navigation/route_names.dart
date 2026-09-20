@@ -3,7 +3,7 @@
 /// PURPOSE: Constantes centralizadas de nombres de rutas de la aplicación
 /// STATUS: READY
 /// NEXT PHASE: Añadir subrutas y argumentos tipados en Fase 2
-/// ═════════════════════════════════════════
+/// ═════════════════════════════════════════════
 
 // ╔════════════════════════╗
 // ║ ROUTE NAMES            ║
@@ -29,6 +29,7 @@ class RouteNames {
   static const String ADD_PATIENT = '/clinic/add-patient';
   static const String APPOINTMENTS = '/clinic/appointments';
   static const String PATIENT_DETAIL = '/clinic/patient-detail';
+  static const String EMERGENCY = '/clinic/emergency';
 
   // Admin Module Routes
   static const String ADMIN_DASHBOARD = '/admin/dashboard';

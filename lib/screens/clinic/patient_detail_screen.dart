@@ -1,31 +1,34 @@
 /// ═════════════════════════════════════════════
 /// FILE: patient_detail_screen.dart
-/// PURPOSE: Expediente del paciente con pestañas (Información personal / Consultas)
+/// PURPOSE: Expediente clínico integral del paciente (Información, Contacto de emergencia, Consultas y Citas)
 /// STATUS: READY
-/// NEXT PHASE: Contactos de emergencia y archivos en Fase 2
+/// NEXT PHASE: Archivos adjuntos y recetas en PDF en Fase 3
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../models/appointment_model.dart';
 import '../../models/consulta_model.dart';
+import '../../models/contacto_emergencia_model.dart';
+import '../../models/especialidad_model.dart';
 import '../../models/patient_model.dart';
+import '../../providers/app_providers.dart';
+import '../../providers/appointment_provider.dart';
 import '../../providers/consulta_provider.dart';
+import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
 import '../../utils/app_logger.dart';
+import '../../widgets/appointment_card.dart';
 import '../../widgets/consulta_card.dart';
+import 'consulta_form_screen.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / CLINIC       ║
 // ╚════════════════════════╝
 
 class PatientDetailScreen extends ConsumerStatefulWidget {
-  /// ─────────────────────────────────────
-  /// SCREEN: PatientDetailScreen
-  /// PURPOSE: Expediente detallado del paciente
-  /// ROLE: CLINIC
-  /// ─────────────────────────────────────
   final Patient patient;
 
   const PatientDetailScreen({super.key, required this.patient});
@@ -36,9 +39,6 @@ class PatientDetailScreen extends ConsumerStatefulWidget {
 
 class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     with SingleTickerProviderStateMixin {
-  // ╔═══════════════════════════════════════╗
-  // ║ VARIABLES DE ESTADO
-  // ╚═══════════════════════════════════════╝
   late Patient _patient = widget.patient;
   late bool _isEditing = false;
   bool _isSaving = false;
@@ -62,19 +62,24 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   String _tipoSangre = '';
   String _estadoCivil = '';
 
-  // ╔═══════════════════════════════════════╗
-  // ║ LIFECYCLE
-  // ╚═══════════════════════════════════════╝
+  // Contacto de Emergencia
+  ContactoEmergencia? _contactoEmergencia;
+  bool _isLoadingContacto = false;
+  final _contactoNombreCtrl = TextEditingController();
+  final _contactoTelCtrl = TextEditingController();
+  String _contactoTipoSangre = '';
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _tabController.addListener(() {
       if (_tabIndex != _tabController.index) {
         setState(() => _tabIndex = _tabController.index);
       }
     });
     _syncControllers();
+    _loadContactoEmergencia();
     AppLogger.log('PATIENT_DETAIL: Expediente de ${widget.patient.nombre}');
   }
 
@@ -96,6 +101,28 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     _estadoCivil = _patient.estadoCivil ?? '';
   }
 
+  Future<void> _loadContactoEmergencia() async {
+    setState(() => _isLoadingContacto = true);
+    try {
+      final repo = ref.read(patientRepositoryProvider);
+      final c = await repo.getContactoEmergencia(_patient.id);
+      if (mounted) {
+        setState(() {
+          _contactoEmergencia = c;
+          if (c != null) {
+            _contactoNombreCtrl.text = c.nombre;
+            _contactoTelCtrl.text = c.telefono;
+            _contactoTipoSangre = c.tipoSangre ?? '';
+          }
+        });
+      }
+    } catch (e) {
+      AppLogger.warning('No se pudo cargar contacto de emergencia: $e');
+    } finally {
+      if (mounted) setState(() => _isLoadingContacto = false);
+    }
+  }
+
   @override
   void dispose() {
     _expedienteCtrl.dispose();
@@ -108,13 +135,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     _dpiCtrl.dispose();
     _seguroCompaniaCtrl.dispose();
     _seguroPolizaCtrl.dispose();
+    _contactoNombreCtrl.dispose();
+    _contactoTelCtrl.dispose();
     _tabController.dispose();
     super.dispose();
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
   String? _fmt(DateTime? d) =>
       d == null ? null : '${d.day}/${d.month}/${d.year}';
 
@@ -122,7 +148,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     final picked = await showDatePicker(
       context: context,
       initialDate: _fechaNacimiento ?? DateTime.now(),
-      firstDate: DateTime(1940),
+      firstDate: DateTime(1920),
       lastDate: DateTime.now(),
       helpText: 'Fecha de nacimiento',
     );
@@ -173,6 +199,25 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
       );
 
       await ref.read(patientsProvider.notifier).updatePatient(updated);
+
+      // Guardar contacto de emergencia si se llenó
+      if (_contactoNombreCtrl.text.trim().isNotEmpty &&
+          _contactoTelCtrl.text.trim().isNotEmpty) {
+        final nuevoContacto = ContactoEmergencia(
+          id: _contactoEmergencia?.id ??
+              'pending-${DateTime.now().microsecondsSinceEpoch}',
+          pacienteId: _patient.id,
+          nombre: _contactoNombreCtrl.text.trim(),
+          telefono: _contactoTelCtrl.text.trim(),
+          tipoSangre:
+              _contactoTipoSangre.isEmpty ? null : _contactoTipoSangre,
+        );
+        await ref
+            .read(patientRepositoryProvider)
+            .saveContactoEmergencia(nuevoContacto);
+        _contactoEmergencia = nuevoContacto;
+      }
+
       if (mounted) {
         setState(() {
           _patient = updated;
@@ -191,9 +236,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('¿Eliminar paciente?'),
+        title: const Text('¿Dar de baja al paciente?'),
         content: Text(
-          'Se eliminará el expediente de "${_patient.nombre}" junto con sus citas y consultas asociadas. Esta acción no se puede deshacer.',
+          'Se marcará como inactivo el expediente de "${_patient.nombre}". Su historial se preservará para trazabilidad.',
         ),
         actions: [
           TextButton(
@@ -201,11 +246,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.error,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
+            child: const Text('Confirmar Baja'),
           ),
         ],
       ),
@@ -217,40 +260,27 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
       await ref.read(patientsProvider.notifier).deletePatient(_patient.id);
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      setState(() => _errorMessage = 'No se pudo eliminar: $e');
+      setState(() => _errorMessage = 'No se pudo dar de baja: $e');
       AppLogger.error('ERROR_DELETE_PATIENT', e);
     }
   }
 
-  Future<void> _showConsultaForm([Consulta? consulta]) async {
-    final isEditing = consulta != null;
-    final result = await showDialog<Consulta>(
-      context: context,
-      builder: (context) => _ConsultaDialog(
-        pacienteId: _patient.id,
-        consultaOriginal: consulta,
+  Future<void> _abrirFormularioConsulta([Consulta? consulta]) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ConsultaFormScreen(
+          params: ConsultaFormParams(
+            patient: _patient,
+            consultaOriginal: consulta,
+          ),
+        ),
       ),
     );
-    if (result == null || !mounted) return;
-    try {
-      final notifier = ref.read(consultasProvider(_patient.id).notifier);
-      if (isEditing) {
-        await notifier.updateConsulta(result);
-      } else {
-        await notifier.addConsulta(result);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isEditing
-                ? 'No se pudo actualizar la consulta: $e'
-                : 'No se pudo registrar la consulta: $e'),
-          ),
-        );
-      }
-      AppLogger.error(
-          isEditing ? 'ERROR_UPDATE_CONSULTA' : 'ERROR_ADD_CONSULTA', e);
+
+    if (result == true) {
+      ref.read(consultasProvider(_patient.id).notifier).refresh();
+      ref.read(appointmentsProvider.notifier).refresh();
     }
   }
 
@@ -268,9 +298,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.error,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
           ),
@@ -293,14 +321,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     }
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ UI HELPERS
-  // ╚═══════════════════════════════════════╝
   Widget _infoRow(IconData icon, String label, String value) {
     return ListTile(
       dense: true,
       leading: Icon(icon, size: 20, color: AppTheme.primary),
-      title: Text(label, style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+      title: Text(label,
+          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
       subtitle: Text(
         value,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
@@ -314,19 +340,62 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         padding: const EdgeInsets.only(bottom: 96),
         children: [
           const SizedBox(height: 8),
-          _infoRow(Icons.numbers_rounded, 'Número de expediente', _patient.numeroExpediente),
+          _infoRow(Icons.numbers_rounded, 'Número de expediente',
+              _patient.numeroExpediente),
           _infoRow(Icons.person_rounded, 'Nombre completo', _patient.nombre),
           _infoRow(Icons.email_rounded, 'Correo', _patient.email ?? '—'),
           _infoRow(Icons.phone_rounded, 'Teléfono', _patient.telefono ?? '—'),
-          _infoRow(Icons.cake_rounded, 'Fecha de nacimiento', _fmt(_patient.fechaNacimiento) ?? '—'),
-          _infoRow(Icons.bloodtype_rounded, 'Tipo de sangre', _patient.tipoSangre ?? '—'),
-          _infoRow(Icons.family_restroom_rounded, 'Estado civil', _patient.estadoCivil ?? '—'),
+          _infoRow(Icons.cake_rounded, 'Fecha de nacimiento',
+              _fmt(_patient.fechaNacimiento) ?? '—'),
+          _infoRow(Icons.bloodtype_rounded, 'Tipo de sangre',
+              _patient.tipoSangre ?? '—'),
+          _infoRow(Icons.family_restroom_rounded, 'Estado civil',
+              _patient.estadoCivil ?? '—'),
           _infoRow(Icons.work_rounded, 'Profesión', _patient.profesion ?? '—'),
           _infoRow(Icons.home_rounded, 'Dirección', _patient.direccion ?? '—'),
           _infoRow(Icons.badge_rounded, 'NIT', _patient.nit ?? '—'),
           _infoRow(Icons.credit_card_rounded, 'DPI', _patient.dpi ?? '—'),
-          _infoRow(Icons.health_and_safety_rounded, 'Seguro (compañía)', _patient.seguroCompania ?? '—'),
-          _infoRow(Icons.description_rounded, 'Seguro (póliza)', _patient.seguroPoliza ?? '—'),
+          _infoRow(Icons.health_and_safety_rounded, 'Seguro (compañía)',
+              _patient.seguroCompania ?? '—'),
+          _infoRow(Icons.description_rounded, 'Seguro (póliza)',
+              _patient.seguroPoliza ?? '—'),
+
+          const Divider(height: 32),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'CONTACTO DE EMERGENCIA',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          if (_isLoadingContacto) ...[
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          ] else if (_contactoEmergencia != null) ...[
+            _infoRow(Icons.contact_phone_rounded, 'Contacto',
+                _contactoEmergencia!.nombre),
+            _infoRow(Icons.phone_in_talk_rounded, 'Teléfono de urgencia',
+                _contactoEmergencia!.telefono),
+            if (_contactoEmergencia!.tipoSangre != null)
+              _infoRow(Icons.bloodtype_outlined, 'Tipo de sangre',
+                  _contactoEmergencia!.tipoSangre!),
+          ] else ...[
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Sin contacto de emergencia registrado. Pulsa "Editar Datos" para agregar uno.',
+                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+              ),
+            ),
+          ],
+
           if (_errorMessage.isNotEmpty) ...[
             const SizedBox(height: 8),
             Padding(
@@ -351,7 +420,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                 border: OutlineInputBorder(),
                 isDense: true),
             textCapitalization: TextCapitalization.characters,
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Requerido' : null,
           ),
           const SizedBox(height: 12),
           TextFormField(
@@ -361,7 +431,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                 border: OutlineInputBorder(),
                 isDense: true),
             textCapitalization: TextCapitalization.words,
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Requerido' : null,
           ),
           const SizedBox(height: 12),
           TextFormField(
@@ -408,9 +479,15 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                 labelText: 'Estado civil',
                 border: OutlineInputBorder(),
                 isDense: true),
-            items: const ['', 'Soltera', 'Casada', 'Divorciada', 'Viuda', 'Unión Libre']
-                .map((e) =>
-                    DropdownMenuItem(value: e, child: Text(e.isEmpty ? '—' : e)))
+            items: const [
+              '',
+              'Soltera',
+              'Casada',
+              'Divorciada',
+              'Viuda',
+              'Unión Libre'
+            ].map((e) =>
+                DropdownMenuItem(value: e, child: Text(e.isEmpty ? '—' : e)))
                 .toList(),
             onChanged: (v) => setState(() => _estadoCivil = v ?? ''),
           ),
@@ -466,6 +543,30 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               ),
             ],
           ),
+          const SizedBox(height: 20),
+          const Divider(),
+          const SizedBox(height: 8),
+          const Text(
+            'Contacto de Emergencia',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _contactoNombreCtrl,
+            decoration: const InputDecoration(
+                labelText: 'Nombre del contacto de emergencia',
+                border: OutlineInputBorder(),
+                isDense: true),
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _contactoTelCtrl,
+            decoration: const InputDecoration(
+                labelText: 'Teléfono de urgencia',
+                border: OutlineInputBorder(),
+                isDense: true),
+            keyboardType: TextInputType.phone,
+          ),
           if (_errorMessage.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(_errorMessage,
@@ -478,6 +579,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
 
   Widget _buildConsultasTab() {
     final consultasAsync = ref.watch(consultasProvider(_patient.id));
+    final especialidadesAsync = ref.watch(especialidadesProvider);
 
     return consultasAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -499,43 +601,121 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                   const Icon(Icons.medical_services_outlined,
                       size: 48, color: AppTheme.textMuted),
                   const SizedBox(height: 12),
-                  const Text('Sin consultas registradas.'),
+                  const Text('Sin atenciones clínicas registradas.'),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: _showConsultaForm,
+                    onPressed: () => _abrirFormularioConsulta(),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Nueva Consulta'),
+                    label: const Text('Iniciar Atención Médica'),
                   ),
                 ],
               ),
             ),
           );
         }
-        return Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.only(top: 8, bottom: 96),
-                itemCount: consultas.length,
-                itemBuilder: (context, index) {
-                  final consulta = consultas[index];
-                  return ConsultaCard(
-                    consulta: consulta,
-                    onEdit: () => _showConsultaForm(consulta),
-                    onDelete: () => _confirmDeleteConsulta(consulta),
+
+        final espMap = {
+          for (final e in especialidadesAsync.valueOrNull ?? <Especialidad>[])
+            e.id: e.nombre
+        };
+
+        return ListView.builder(
+          padding: const EdgeInsets.only(top: 8, bottom: 96),
+          itemCount: consultas.length,
+          itemBuilder: (context, index) {
+            final consulta = consultas[index];
+            return ConsultaCard(
+              consulta: consulta,
+              especialidadNombre: espMap[consulta.especialidadId],
+              derivadoANombre: espMap[consulta.derivadoAEspecialidadId],
+              onEdit: () => _abrirFormularioConsulta(consulta),
+              onDelete: () => _confirmDeleteConsulta(consulta),
+              onAgendarSeguimiento: () async {
+                if (consulta.fechaSeguimiento == null) return;
+                final nuevaCita = Appointment(
+                  id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+                  patientId: _patient.id,
+                  especialidadId: consulta.especialidadId,
+                  fechaCita: consulta.fechaSeguimiento!,
+                  horaCita: '09:00:00',
+                  motivo: 'Seguimiento de consulta del ${_fmt(consulta.fechaConsulta)}',
+                  estado: 'pendiente',
+                );
+                await ref
+                    .read(appointmentsProvider.notifier)
+                    .addAppointment(nuevaCita);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      backgroundColor: AppTheme.success,
+                      content: Text('Cita de seguimiento agendada en el calendario'),
+                    ),
                   );
-                },
-              ),
-            ),
-          ],
+                }
+              },
+            );
+          },
         );
       },
     );
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ UI BUILD
-  // ╚═══════════════════════════════════════╝
+  Widget _buildCitasTab() {
+    final citasAsync = ref.watch(appointmentsProvider);
+    final especialidadesAsync = ref.watch(especialidadesProvider);
+
+    return citasAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Error: $e')),
+      data: (citas) {
+        final citasPaciente =
+            citas.where((c) => c.patientId == _patient.id).toList();
+
+        if (citasPaciente.isEmpty) {
+          return const Center(
+            child: Text(
+              'No hay citas programadas para este paciente.',
+              style: TextStyle(color: AppTheme.textSecondary),
+            ),
+          );
+        }
+
+        final espMap = {
+          for (final e in especialidadesAsync.valueOrNull ?? <Especialidad>[])
+            e.id: e.nombre
+        };
+
+        return ListView.builder(
+          padding: const EdgeInsets.only(top: 8, bottom: 96),
+          itemCount: citasPaciente.length,
+          itemBuilder: (context, index) {
+            final cita = citasPaciente[index];
+            return AppointmentCard(
+              appointment: cita,
+              patientName: _patient.nombre,
+              especialidadNombre: espMap[cita.especialidadId],
+              onIniciarConsulta: cita.estado != 'atendida' &&
+                      cita.estado != 'cancelada'
+                  ? () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => ConsultaFormScreen(
+                            params: ConsultaFormParams(
+                              patient: _patient,
+                              citaOrigen: cita,
+                              especialidadIdInicial: cita.especialidadId,
+                            ),
+                          ),
+                        ),
+                      )
+                  : null,
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -546,7 +726,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           controller: _tabController,
           tabs: const [
             Tab(text: 'Información'),
-            Tab(text: 'Consultas'),
+            Tab(text: 'Historial Clínico'),
+            Tab(text: 'Citas'),
           ],
         ),
       ),
@@ -555,14 +736,15 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         children: [
           _buildInformacionTab(),
           _buildConsultasTab(),
+          _buildCitasTab(),
         ],
       ),
       floatingActionButton: _isEditing
           ? null
           : FloatingActionButton.extended(
               icon: const Icon(Icons.medical_information_rounded),
-              label: const Text('Nueva Consulta'),
-              onPressed: _showConsultaForm,
+              label: const Text('Iniciar Atención'),
+              onPressed: () => _abrirFormularioConsulta(),
             ),
       bottomNavigationBar: _tabIndex == 0
           ? SafeArea(
@@ -587,7 +769,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                     ),
                     const SizedBox(width: 12),
                     IconButton.filled(
-                      tooltip: 'Eliminar paciente',
+                      tooltip: 'Dar de baja',
                       style: IconButton.styleFrom(
                         backgroundColor: AppTheme.error,
                         foregroundColor: Colors.white,
@@ -600,264 +782,6 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               ),
             )
           : null,
-    );
-  }
-}
-
-// ╔════════════════════════════════════════════
-// ║ DIALOG: NUEVA / EDICIÓN DE CONSULTA
-// ╚════════════════════════════════════════════
-
-/// Formulario (modal) para registrar o editar una consulta obstétrica.
-/// Si recibe `consultaOriginal`, precarga los datos y al guardar conserva
-/// el mismo `id`. Aplica un ancho fijo para que el contenido (ej. palabras
-/// largas) no modifique el tamaño del diálogo.
-class _ConsultaDialog extends StatefulWidget {
-  final String pacienteId;
-  final Consulta? consultaOriginal;
-
-  const _ConsultaDialog({required this.pacienteId, this.consultaOriginal});
-
-  @override
-  State<_ConsultaDialog> createState() => _ConsultaDialogState();
-}
-
-class _ConsultaDialogState extends State<_ConsultaDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late DateTime _fecha;
-  late DateTime? _fpp;
-
-  late final TextEditingController _gCtrl;
-  late final TextEditingController _pCtrl;
-  late final TextEditingController _aCtrl;
-  late final TextEditingController _cCtrl;
-  late final TextEditingController _urCtrl;
-  late final TextEditingController _pesoCtrl;
-  late final TextEditingController _paCtrl;
-  late final TextEditingController _auCtrl;
-  late final TextEditingController _fcfCtrl;
-  late final TextEditingController _dxCtrl;
-  late final TextEditingController _ttoCtrl;
-  late final TextEditingController _planCtrl;
-
-  bool get _isEditing => widget.consultaOriginal != null;
-
-  @override
-  void initState() {
-    super.initState();
-    final c = widget.consultaOriginal;
-    _fecha = c?.fechaConsulta ?? DateTime.now();
-    _fpp = c?.fpp;
-
-    _gCtrl = TextEditingController(text: c?.g ?? '');
-    _pCtrl = TextEditingController(text: c?.p ?? '');
-    _aCtrl = TextEditingController(text: c?.a ?? '');
-    _cCtrl = TextEditingController(text: c?.c ?? '');
-    _urCtrl = TextEditingController(text: c?.ur ?? '');
-    _pesoCtrl = TextEditingController(text: c?.peso ?? '');
-    _paCtrl = TextEditingController(text: c?.presionArterial ?? '');
-    _auCtrl = TextEditingController(text: c?.alturaUterina ?? '');
-    _fcfCtrl = TextEditingController(text: c?.frecuenciaFetal ?? '');
-    _dxCtrl = TextEditingController(text: c?.diagnostico ?? '');
-    _ttoCtrl = TextEditingController(text: c?.tratamiento ?? '');
-    _planCtrl = TextEditingController(text: c?.plan ?? '');
-  }
-
-  @override
-  void dispose() {
-    _gCtrl.dispose();
-    _pCtrl.dispose();
-    _aCtrl.dispose();
-    _cCtrl.dispose();
-    _urCtrl.dispose();
-    _pesoCtrl.dispose();
-    _paCtrl.dispose();
-    _auCtrl.dispose();
-    _fcfCtrl.dispose();
-    _dxCtrl.dispose();
-    _ttoCtrl.dispose();
-    _planCtrl.dispose();
-    super.dispose();
-  }
-
-  String? _emptiable(TextEditingController c) =>
-      c.text.trim().isEmpty ? null : c.text.trim();
-
-  Future<void> _pickFecha() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _fecha,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-      helpText: 'Fecha de consulta',
-    );
-    if (picked != null) setState(() => _fecha = picked);
-  }
-
-  Future<void> _pickFpp() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _fpp ?? DateTime.now().add(const Duration(days: 280)),
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2035),
-      helpText: 'FPP (fecha probable de parto)',
-    );
-    if (picked != null) setState(() => _fpp = picked);
-  }
-
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
-    final consulta = Consulta(
-      id: widget.consultaOriginal?.id ??
-          'pending-${DateTime.now().microsecondsSinceEpoch}',
-      pacienteId: widget.pacienteId,
-      fechaConsulta: _fecha,
-      g: _emptiable(_gCtrl),
-      p: _emptiable(_pCtrl),
-      a: _emptiable(_aCtrl),
-      c: _emptiable(_cCtrl),
-      fpp: _fpp,
-      ur: _emptiable(_urCtrl),
-      peso: _emptiable(_pesoCtrl),
-      presionArterial: _emptiable(_paCtrl),
-      alturaUterina: _emptiable(_auCtrl),
-      frecuenciaFetal: _emptiable(_fcfCtrl),
-      diagnostico: _emptiable(_dxCtrl),
-      tratamiento: _emptiable(_ttoCtrl),
-      plan: _emptiable(_planCtrl),
-    );
-    Navigator.pop(context, consulta);
-  }
-
-  Widget _field(
-    TextEditingController ctrl,
-    String label, {
-    TextInputType? keyboardType,
-    int maxLines = 1,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextFormField(
-        controller: ctrl,
-        decoration: InputDecoration(
-            labelText: label, border: const OutlineInputBorder(), isDense: true),
-        keyboardType: keyboardType,
-        maxLines: maxLines,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
-      backgroundColor: AppTheme.surface,
-      surfaceTintColor: Colors.transparent,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppTheme.borderSubtle),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-              child: Text(
-                _isEditing ? 'Editar Consulta' : 'Nueva Consulta',
-                style: const TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.bold),
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 4),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      InkWell(
-                        onTap: _pickFecha,
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                              labelText: 'Fecha de consulta',
-                              border: OutlineInputBorder(),
-                              isDense: true),
-                          child: Text(
-                              '${_fecha.day}/${_fecha.month}/${_fecha.year}'),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(child: _field(_gCtrl, 'G')),
-                          const SizedBox(width: 8),
-                          Expanded(child: _field(_pCtrl, 'P')),
-                          const SizedBox(width: 8),
-                          Expanded(child: _field(_aCtrl, 'A')),
-                          const SizedBox(width: 8),
-                          Expanded(child: _field(_cCtrl, 'C')),
-                        ],
-                      ),
-                      InkWell(
-                        onTap: _pickFpp,
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                              labelText: 'FPP (fecha probable de parto)',
-                              border: OutlineInputBorder(),
-                              isDense: true),
-                          child: Text(_fpp == null
-                              ? 'Seleccionar…'
-                              : '${_fpp!.day}/${_fpp!.month}/${_fpp!.year}'),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _field(_urCtrl, 'UR'),
-                      _field(_pesoCtrl, 'Peso (kg)',
-                          keyboardType: TextInputType.number),
-                      Row(
-                        children: [
-                          Expanded(child: _field(_paCtrl, 'Presión arterial')),
-                          const SizedBox(width: 8),
-                          Expanded(child: _field(_auCtrl, 'Altura uterina (cm)')),
-                          const SizedBox(width: 8),
-                          Expanded(child: _field(_fcfCtrl, 'Frecuencia fetal')),
-                        ],
-                      ),
-                      _field(_dxCtrl, 'Diagnóstico', maxLines: 2),
-                      _field(_ttoCtrl, 'Tratamiento', maxLines: 2),
-                      _field(_planCtrl, 'Plan', maxLines: 2),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancelar'),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(Icons.save_rounded, size: 18),
-                    label: Text(_isEditing ? 'Guardar cambios' : 'Guardar'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

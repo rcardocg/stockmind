@@ -2,7 +2,7 @@
 /// FILE: supabase_service.dart
 /// PURPOSE: Operaciones reales de base de datos contra Supabase (esquema clínico + warehouse)
 /// STATUS: READY
-/// NEXT PHASE: contactos_emergencia, consulta_sintomas y archivos_consulta en Fase 2
+/// NEXT PHASE: Vinculación con movimientos automáticos de inventario e insumos clínicos
 /// ═════════════════════════════════════════════
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,6 +10,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/appointment_model.dart';
 import '../models/audit_log_model.dart';
 import '../models/consulta_model.dart';
+import '../models/contacto_emergencia_model.dart';
+import '../models/especialidad_model.dart';
 import '../models/inventory_item_model.dart';
 import '../models/patient_model.dart';
 import '../models/product_lot_model.dart';
@@ -20,8 +22,8 @@ import '../utils/app_logger.dart';
 // ║ SERVICES / DATABASE    ║
 // ╚════════════════════════╝
 
-/// Servicio de base de datos real contra las tablas clínicas de Supabase:
-/// `pacientes`, `citas` y `consultas`.
+/// Servicio de base de datos real contra las tablas de Supabase:
+/// `pacientes`, `contactos_emergencia`, `especialidades`, `citas`, `consultas`, `audit_logs`.
 class SupabaseService {
   SupabaseClient get _client => Supabase.instance.client;
 
@@ -30,8 +32,25 @@ class SupabaseService {
   // ─────────────────────────────────────────
   Future<List<Patient>> getPatients() async {
     AppLogger.log('SUPABASE_SERVICE.getPatients() → tabla pacientes');
-    final rows = await _client.from('pacientes').select().order('nombre');
+    final rows = await _client
+        .from('pacientes')
+        .select()
+        .eq('is_active', true)
+        .order('nombre');
     return rows.map(Patient.fromJson).toList();
+  }
+
+  Future<Patient?> findPatientByDpiOrExpediente(String query) async {
+    final clean = query.trim();
+    if (clean.isEmpty) return null;
+    AppLogger.log('SUPABASE_SERVICE.findPatientByDpiOrExpediente($clean)');
+    final rows = await _client
+        .from('pacientes')
+        .select()
+        .or('numero_expediente.eq.$clean,dpi.eq.$clean')
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return Patient.fromJson(rows.first);
   }
 
   Future<Patient> insertPatient(Patient patient) async {
@@ -41,7 +60,15 @@ class SupabaseService {
     if (rows.isEmpty) {
       throw Exception('No se pudo crear el paciente');
     }
-    return Patient.fromJson(rows.first);
+    final created = Patient.fromJson(rows.first);
+    await logClinicalAction(
+      accion: 'REGISTRO_PACIENTE',
+      entidad: 'pacientes',
+      entidadId: created.id,
+      nuevo: created.toJson(),
+      descripcion: 'Alta de nuevo paciente: ${created.nombre} (${created.numeroExpediente})',
+    );
+    return created;
   }
 
   Future<void> updatePatient(Patient patient) async {
@@ -50,11 +77,58 @@ class SupabaseService {
         .from('pacientes')
         .update(patient.toJson())
         .eq('id', patient.id);
+
+    await logClinicalAction(
+      accion: 'ACTUALIZAR_PACIENTE',
+      entidad: 'pacientes',
+      entidadId: patient.id,
+      nuevo: patient.toJson(),
+      descripcion: 'Actualización de datos del paciente: ${patient.nombre}',
+    );
   }
 
   Future<void> deletePatient(String patientId) async {
     AppLogger.log('SUPABASE_SERVICE.deletePatient($patientId)');
-    await _client.from('pacientes').delete().eq('id', patientId);
+    // Soft delete para mantener integridad de historial
+    await _client.from('pacientes').update({'is_active': false}).eq('id', patientId);
+    await logClinicalAction(
+      accion: 'BAJA_PACIENTE',
+      entidad: 'pacientes',
+      entidadId: patientId,
+      descripcion: 'Desactivación/baja de paciente id: $patientId',
+    );
+  }
+
+  // ─────────────────────────────────────────
+  // CONTACTO DE EMERGENCIA
+  // ─────────────────────────────────────────
+  Future<ContactoEmergencia?> getContactoEmergencia(String pacienteId) async {
+    AppLogger.log('SUPABASE_SERVICE.getContactoEmergencia($pacienteId)');
+    final rows = await _client
+        .from('contactos_emergencia')
+        .select()
+        .eq('paciente_id', pacienteId)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return ContactoEmergencia.fromJson(rows.first);
+  }
+
+  Future<void> saveContactoEmergencia(ContactoEmergencia contacto) async {
+    AppLogger.log('SUPABASE_SERVICE.saveContactoEmergencia(${contacto.pacienteId})');
+    final payload = contacto.toJson()..remove('id');
+    await _client.from('contactos_emergencia').upsert(
+      payload,
+      onConflict: 'paciente_id',
+    );
+  }
+
+  // ─────────────────────────────────────────
+  // ESPECIALIDADES
+  // ─────────────────────────────────────────
+  Future<List<Especialidad>> getEspecialidades() async {
+    AppLogger.log('SUPABASE_SERVICE.getEspecialidades() → tabla especialidades');
+    final rows = await _client.from('especialidades').select().order('nombre');
+    return rows.map(Especialidad.fromJson).toList();
   }
 
   // ─────────────────────────────────────────
@@ -62,7 +136,11 @@ class SupabaseService {
   // ─────────────────────────────────────────
   Future<List<Appointment>> getAppointments() async {
     AppLogger.log('SUPABASE_SERVICE.getAppointments() → tabla citas');
-    final rows = await _client.from('citas').select().order('fecha');
+    final rows = await _client
+        .from('citas')
+        .select()
+        .order('fecha_cita')
+        .order('hora_cita');
     return rows.map(Appointment.fromJson).toList();
   }
 
@@ -72,19 +150,55 @@ class SupabaseService {
         .from('citas')
         .select()
         .eq('paciente_id', patientId)
-        .order('fecha');
+        .order('fecha_cita', ascending: false);
     return rows.map(Appointment.fromJson).toList();
   }
 
   Future<Appointment> insertAppointment(Appointment appointment) async {
     AppLogger.log('SUPABASE_SERVICE.insertAppointment(${appointment.patientId})');
     final payload = appointment.toJson()..remove('id');
-    final rows =
-        await _client.from('citas').insert(payload).select();
+    final rows = await _client.from('citas').insert(payload).select();
     if (rows.isEmpty) {
       throw Exception('No se pudo crear la cita');
     }
-    return Appointment.fromJson(rows.first);
+    final created = Appointment.fromJson(rows.first);
+    await logClinicalAction(
+      accion: 'AGENDAR_CITA',
+      entidad: 'citas',
+      entidadId: created.id,
+      nuevo: created.toJson(),
+      descripcion: 'Cita agendada para el día ${created.fechaCita.day}/${created.fechaCita.month}/${created.fechaCita.year} a las ${created.horaCita}',
+    );
+    return created;
+  }
+
+  Future<void> updateAppointmentEstado(
+    String appointmentId,
+    String nuevoEstado, {
+    String? consultaId,
+    String? descripcionAudit,
+  }) async {
+    AppLogger.log('SUPABASE_SERVICE.updateAppointmentEstado($appointmentId -> $nuevoEstado)');
+    final updateData = <String, dynamic>{
+      'estado': nuevoEstado,
+    };
+    if (consultaId != null) {
+      updateData['consulta_id'] = consultaId;
+    }
+    await _client.from('citas').update(updateData).eq('id', appointmentId);
+
+    await logClinicalAction(
+      accion: 'CAMBIO_ESTADO_CITA',
+      entidad: 'citas',
+      entidadId: appointmentId,
+      nuevo: updateData,
+      descripcion: descripcionAudit ?? 'Cita actualizada a estado: $nuevoEstado',
+    );
+  }
+
+  Future<void> deleteAppointment(String appointmentId) async {
+    AppLogger.log('SUPABASE_SERVICE.deleteAppointment($appointmentId)');
+    await _client.from('citas').delete().eq('id', appointmentId);
   }
 
   // ─────────────────────────────────────────
@@ -100,15 +214,36 @@ class SupabaseService {
     return rows.map(Consulta.fromJson).toList();
   }
 
-  Future<Consulta> insertConsulta(Consulta consulta) async {
-    AppLogger.log('SUPABASE_SERVICE.insertConsulta(${consulta.pacienteId})');
+  Future<Consulta> insertConsulta(Consulta consulta, {String? citaOrigenId}) async {
+    AppLogger.log('SUPABASE_SERVICE.insertConsulta(${consulta.pacienteId}, tipo: ${consulta.tipoConsulta})');
     final payload = consulta.toJson()..remove('id');
-    final rows =
-        await _client.from('consultas').insert(payload).select();
+    final rows = await _client.from('consultas').insert(payload).select();
     if (rows.isEmpty) {
       throw Exception('No se pudo registrar la consulta');
     }
-    return Consulta.fromJson(rows.first);
+    final created = Consulta.fromJson(rows.first);
+
+    // Si viene de una cita, vinculamos atómicamente la cita y la dejamos atendida
+    if (citaOrigenId != null && citaOrigenId.isNotEmpty) {
+      await updateAppointmentEstado(
+        citaOrigenId,
+        'atendida',
+        consultaId: created.id,
+        descripcionAudit: 'Cita vinculada a la consulta finalizada ${created.id}',
+      );
+    }
+
+    final tipoTexto = created.tipoConsulta == 'emergencia' ? 'de Emergencia' : 'programada';
+    final resultadoTexto = created.resultado != null ? ' con resultado: ${created.resultado}' : '';
+    await logClinicalAction(
+      accion: created.tipoConsulta == 'emergencia' ? 'CONSULTA_EMERGENCIA' : 'CONSULTA_ATENDIDA',
+      entidad: 'consultas',
+      entidadId: created.id,
+      nuevo: created.toJson(),
+      descripcion: 'Consulta médica $tipoTexto registrada$resultadoTexto',
+    );
+
+    return created;
   }
 
   Future<void> updateConsulta(Consulta consulta) async {
@@ -117,6 +252,14 @@ class SupabaseService {
         .from('consultas')
         .update(consulta.toJson())
         .eq('id', consulta.id);
+
+    await logClinicalAction(
+      accion: 'ACTUALIZAR_CONSULTA',
+      entidad: 'consultas',
+      entidadId: consulta.id,
+      nuevo: consulta.toJson(),
+      descripcion: 'Consulta médica actualizada para paciente id: ${consulta.pacienteId}',
+    );
   }
 
   Future<void> deleteConsulta(String consultaId) async {
@@ -125,7 +268,7 @@ class SupabaseService {
   }
 
   // ─────────────────────────────────────────
-  // INVENTARIO
+  // INVENTARIO (WAREHOUSE)
   // ─────────────────────────────────────────
   Future<List<InventoryItem>> getInventoryItems() async {
     AppLogger.log('SUPABASE_SERVICE.getInventoryItems() → tabla inventario');
@@ -218,10 +361,35 @@ class SupabaseService {
   }
 
   // ─────────────────────────────────────────
-  // AUDITORÍA
+  // AUDITORÍA (AUDIT_LOGS)
   // ─────────────────────────────────────────
   Future<void> insertAuditLog(AuditLog auditLog) async {
     AppLogger.log('SUPABASE_SERVICE.insertAuditLog(${auditLog.accion} → ${auditLog.entidad})');
     await _client.from('audit_logs').insert(auditLog.toJson());
+  }
+
+  /// Helper humano para registrar acciones clínicas en audit_logs.
+  Future<void> logClinicalAction({
+    required String accion,
+    required String entidad,
+    String? entidadId,
+    Map<String, dynamic>? anterior,
+    Map<String, dynamic>? nuevo,
+    required String descripcion,
+  }) async {
+    try {
+      final log = AuditLog(
+        createdAt: DateTime.now(),
+        accion: accion,
+        entidad: entidad,
+        entidadId: entidadId,
+        valorAnterior: anterior,
+        valorNuevo: nuevo,
+        descripcion: descripcion,
+      );
+      await insertAuditLog(log);
+    } catch (e) {
+      AppLogger.warning('No se pudo escribir en audit_logs: $e');
+    }
   }
 }

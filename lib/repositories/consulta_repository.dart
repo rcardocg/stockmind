@@ -1,8 +1,8 @@
 /// ═════════════════════════════════════════════
 /// FILE: consulta_repository.dart
-/// PURPOSE: Abstracción de repositorio para consultas clínicas (tabla consultas)
+/// PURPOSE: Abstracción de repositorio para consultas clínicas (tabla public.consultas)
 /// STATUS: READY
-/// NEXT PHASE: consulta_sintomas y archivos_consulta asociados en Fase 2
+/// NEXT PHASE: Vinculación con recetas de medicamentos e inventario
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/foundation.dart';
@@ -13,7 +13,7 @@ import '../services/supabase_service.dart';
 // ║ REPOSITORIES           ║
 // ╚════════════════════════╝
 
-/// Repositorio para el registro y consulta de controles obstétricos.
+/// Repositorio para el registro y consulta de atenciones médicas reales.
 class ConsultaRepository {
   final SupabaseService _supabaseService;
 
@@ -21,22 +21,22 @@ class ConsultaRepository {
       : _supabaseService = supabaseService ?? SupabaseService();
 
   Future<List<Consulta>> getConsultas(String patientId) async {
-    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.getConsultas($patientId) → [calling service]');
+    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.getConsultas($patientId)');
     return await _supabaseService.getConsultas(patientId);
   }
 
-  Future<Consulta> addConsulta(Consulta consulta) async {
-    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.addConsulta(${consulta.pacienteId}) → [calling service]');
-    return await _supabaseService.insertConsulta(consulta);
+  Future<Consulta> addConsulta(Consulta consulta, {String? citaOrigenId}) async {
+    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.addConsulta(${consulta.pacienteId}, citaOrigenId: $citaOrigenId)');
+    return await _supabaseService.insertConsulta(consulta, citaOrigenId: citaOrigenId);
   }
 
   Future<void> updateConsulta(Consulta consulta) async {
-    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.updateConsulta(${consulta.id}) → [calling service]');
+    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.updateConsulta(${consulta.id})');
     await _supabaseService.updateConsulta(consulta);
   }
 
   Future<void> deleteConsulta(String consultaId) async {
-    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.deleteConsulta($consultaId) → [calling service]');
+    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.deleteConsulta($consultaId)');
     await _supabaseService.deleteConsulta(consultaId);
   }
 }

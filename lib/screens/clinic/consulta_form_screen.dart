@@ -1,0 +1,913 @@
+/// ═════════════════════════════════════════════
+/// FILE: consulta_form_screen.dart
+/// PURPOSE: Formulario integral de atención médica (Cita o Emergencia → Diagnóstico → Resultado)
+/// STATUS: READY
+/// NEXT PHASE: Vinculación con catálogo de medicamentos para prescripción electrónica
+/// ═════════════════════════════════════════════
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../config/theme.dart';
+import '../../models/appointment_model.dart';
+import '../../models/consulta_model.dart';
+import '../../models/patient_model.dart';
+import '../../providers/appointment_provider.dart';
+import '../../providers/consulta_provider.dart';
+import '../../providers/especialidad_provider.dart';
+import '../../utils/app_logger.dart';
+
+// ╔════════════════════════╗
+// ║ SCREENS / CLINIC       ║
+// ╚════════════════════════╝
+
+/// Parámetros para iniciar o editar una consulta médica.
+class ConsultaFormParams {
+  final Patient patient;
+  final Consulta? consultaOriginal;
+  final Appointment? citaOrigen;
+  final bool isEmergencia;
+  final String? especialidadIdInicial;
+
+  // Signos vitales precargados desde el triaje
+  final String? presionArterialInicial;
+  final int? frecuenciaCardiacaInicial;
+  final double? temperaturaInicial;
+  final double? pesoInicial;
+  final double? alturaInicial;
+  final String? quejaPrincipalInicial;
+  // Ubicación inicial (cuarto, box, cama)
+  final String? ubicacionInicial;
+
+  const ConsultaFormParams({
+    required this.patient,
+    this.consultaOriginal,
+    this.citaOrigen,
+    this.isEmergencia = false,
+    this.especialidadIdInicial,
+    this.ubicacionInicial,
+    this.presionArterialInicial,
+    this.frecuenciaCardiacaInicial,
+    this.temperaturaInicial,
+    this.pesoInicial,
+    this.alturaInicial,
+    this.quejaPrincipalInicial,
+  });
+}
+
+class ConsultaFormScreen extends ConsumerStatefulWidget {
+  final ConsultaFormParams params;
+
+  const ConsultaFormScreen({super.key, required this.params});
+
+  @override
+  ConsumerState<ConsultaFormScreen> createState() => _ConsultaFormScreenState();
+}
+
+class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  bool _isSaving = false;
+  String _errorMessage = '';
+
+  late DateTime _fechaConsulta;
+  String? _selectedEspecialidadId;
+  late String _tipoConsulta; // 'cita' o 'emergencia'
+
+  // Ubicación del paciente (cuarto, box, cama)
+  late final TextEditingController _ubicacionCtrl;
+
+  // Triaje / Signos vitales
+  late final TextEditingController _paCtrl;
+  late final TextEditingController _fcCtrl;
+  late final TextEditingController _tempCtrl;
+  late final TextEditingController _pesoCtrl;
+  late final TextEditingController _altCtrl;
+
+  // Anamnesis
+  late final TextEditingController _quejaCtrl;
+  late final TextEditingController _antecedentesCtrl;
+  late final TextEditingController _alergiasCtrl;
+  late final TextEditingController _medicamentosCtrl;
+
+  // Diagnóstico y Tratamiento
+  late final TextEditingController _dxCtrl;
+  late final TextEditingController _ttoCtrl;
+  late final TextEditingController _obsCtrl;
+
+  // Variables Ginecológicas (datos_adicionales)
+  late final TextEditingController _gCtrl;
+  late final TextEditingController _pCtrl;
+  late final TextEditingController _aCtrl;
+  late final TextEditingController _cCtrl;
+  late final TextEditingController _urCtrl;
+  late final TextEditingController _auCtrl;
+  late final TextEditingController _fcfCtrl;
+  DateTime? _fpp;
+  bool _showGinecologia = false;
+
+  // Resultado
+  String _resultado = 'alta'; // 'alta', 'seguimiento', 'derivacion'
+  DateTime? _fechaSeguimiento;
+  bool _crearCitaSeguimiento = true;
+  String? _derivadoAEspecialidadId;
+  bool _esEmergenciaConfirmada = false;
+
+  bool get _isEditing => widget.params.consultaOriginal != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.params;
+    final c = p.consultaOriginal;
+
+    _tipoConsulta = c?.tipoConsulta ?? (p.isEmergencia ? 'emergencia' : 'cita');
+    _fechaConsulta = c?.fechaConsulta ?? DateTime.now();
+    _selectedEspecialidadId = c?.especialidadId ??
+        p.especialidadIdInicial ??
+        p.citaOrigen?.especialidadId;
+
+    _ubicacionCtrl = TextEditingController(
+        text: c?.ubicacion ?? p.ubicacionInicial ?? '');
+    _paCtrl = TextEditingController(
+        text: c?.presionArterial ?? p.presionArterialInicial ?? '');
+    _fcCtrl = TextEditingController(
+        text: (c?.frecuenciaCardiaca ?? p.frecuenciaCardiacaInicial)?.toString() ?? '');
+    _tempCtrl = TextEditingController(
+        text: (c?.temperatura ?? p.temperaturaInicial)?.toString() ?? '');
+    _pesoCtrl = TextEditingController(
+        text: (c?.peso ?? p.pesoInicial)?.toString() ?? '');
+    _altCtrl = TextEditingController(
+        text: (c?.altura ?? p.alturaInicial)?.toString() ?? '');
+
+    _quejaCtrl = TextEditingController(
+        text: c?.quejaPrincipal ?? p.quejaPrincipalInicial ?? p.citaOrigen?.motivo ?? '');
+    _antecedentesCtrl = TextEditingController(text: c?.antecedentes ?? '');
+    _alergiasCtrl = TextEditingController(text: c?.alergias ?? '');
+    _medicamentosCtrl =
+        TextEditingController(text: c?.medicamentosActuales ?? '');
+
+    _dxCtrl = TextEditingController(text: c?.diagnostico ?? '');
+    _ttoCtrl = TextEditingController(text: c?.tratamiento ?? '');
+    _obsCtrl = TextEditingController(text: c?.observaciones ?? '');
+
+    // Variables ginecológicas
+    _gCtrl = TextEditingController(text: c?.g ?? '');
+    _pCtrl = TextEditingController(text: c?.p ?? '');
+    _aCtrl = TextEditingController(text: c?.a ?? '');
+    _cCtrl = TextEditingController(text: c?.c ?? '');
+    _urCtrl = TextEditingController(text: c?.ur ?? '');
+    _auCtrl = TextEditingController(text: c?.alturaUterina ?? '');
+    _fcfCtrl = TextEditingController(text: c?.frecuenciaFetal ?? '');
+    _fpp = c?.fpp;
+
+    // Si ya tiene algún dato ginecológico, abrir sección
+    if (c != null && (c.g != null || c.fpp != null || c.alturaUterina != null)) {
+      _showGinecologia = true;
+    }
+
+    _resultado = c?.resultado ?? 'alta';
+    _fechaSeguimiento = c?.fechaSeguimiento;
+    _derivadoAEspecialidadId = c?.derivadoAEspecialidadId;
+    _esEmergenciaConfirmada = c?.esEmergenciaConfirmada ?? p.isEmergencia;
+  }
+
+  @override
+  void dispose() {
+    _ubicacionCtrl.dispose();
+    _paCtrl.dispose();
+    _fcCtrl.dispose();
+    _tempCtrl.dispose();
+    _pesoCtrl.dispose();
+    _altCtrl.dispose();
+    _quejaCtrl.dispose();
+    _antecedentesCtrl.dispose();
+    _alergiasCtrl.dispose();
+    _medicamentosCtrl.dispose();
+    _dxCtrl.dispose();
+    _ttoCtrl.dispose();
+    _obsCtrl.dispose();
+    _gCtrl.dispose();
+    _pCtrl.dispose();
+    _aCtrl.dispose();
+    _cCtrl.dispose();
+    _urCtrl.dispose();
+    _auCtrl.dispose();
+    _fcfCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _emptyToNull(String text) {
+    final t = text.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  Future<void> _pickFechaSeguimiento() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _fechaSeguimiento ?? DateTime.now().add(const Duration(days: 7)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      helpText: 'Fecha de cita de seguimiento',
+    );
+    if (picked != null) setState(() => _fechaSeguimiento = picked);
+  }
+
+  Future<void> _pickFpp() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _fpp ?? DateTime.now().add(const Duration(days: 280)),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2035),
+      helpText: 'Fecha probable de parto (FPP)',
+    );
+    if (picked != null) setState(() => _fpp = picked);
+  }
+
+  Future<void> _guardarConsulta() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_selectedEspecialidadId == null || _selectedEspecialidadId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Por favor selecciona la especialidad.')),
+      );
+      return;
+    }
+
+    if (_resultado == 'derivacion' &&
+        (_derivadoAEspecialidadId == null || _derivadoAEspecialidadId!.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Selecciona la especialidad de destino para la derivación.')),
+      );
+      return;
+    }
+
+    if (_resultado == 'seguimiento' && _fechaSeguimiento == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Especifica la fecha para el seguimiento médico.')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+      _errorMessage = '';
+    });
+
+    try {
+      // Empaquetar variables ginecológicas en datos_adicionales JSONB
+      final Map<String, dynamic> datosAdicionales = {};
+      if (_emptyToNull(_gCtrl.text) != null) datosAdicionales['g'] = _gCtrl.text.trim();
+      if (_emptyToNull(_pCtrl.text) != null) datosAdicionales['p'] = _pCtrl.text.trim();
+      if (_emptyToNull(_aCtrl.text) != null) datosAdicionales['a'] = _aCtrl.text.trim();
+      if (_emptyToNull(_cCtrl.text) != null) datosAdicionales['c'] = _cCtrl.text.trim();
+      if (_fpp != null) datosAdicionales['fpp'] = _fpp!.toIso8601String();
+      if (_emptyToNull(_urCtrl.text) != null) datosAdicionales['ur'] = _urCtrl.text.trim();
+      if (_emptyToNull(_auCtrl.text) != null) datosAdicionales['altura_uterina'] = _auCtrl.text.trim();
+      if (_emptyToNull(_fcfCtrl.text) != null) datosAdicionales['frecuencia_fetal'] = _fcfCtrl.text.trim();
+
+      final consulta = Consulta(
+        id: widget.params.consultaOriginal?.id ??
+            'pending-${DateTime.now().microsecondsSinceEpoch}',
+        pacienteId: widget.params.patient.id,
+        especialidadId: _selectedEspecialidadId!,
+        tipoConsulta: _tipoConsulta,
+        fechaConsulta: _fechaConsulta,
+        ubicacion: _emptyToNull(_ubicacionCtrl.text),
+        presionArterial: _emptyToNull(_paCtrl.text),
+        frecuenciaCardiaca: int.tryParse(_fcCtrl.text.trim()),
+        temperatura: double.tryParse(_tempCtrl.text.trim()),
+        peso: double.tryParse(_pesoCtrl.text.trim()),
+        altura: double.tryParse(_altCtrl.text.trim()),
+        quejaPrincipal: _emptyToNull(_quejaCtrl.text),
+        antecedentes: _emptyToNull(_antecedentesCtrl.text),
+        alergias: _emptyToNull(_alergiasCtrl.text),
+        medicamentosActuales: _emptyToNull(_medicamentosCtrl.text),
+        diagnostico: _emptyToNull(_dxCtrl.text),
+        tratamiento: _emptyToNull(_ttoCtrl.text),
+        observaciones: _emptyToNull(_obsCtrl.text),
+        datosAdicionales: datosAdicionales.isEmpty ? null : datosAdicionales,
+        requiereSeguimiento: _resultado == 'seguimiento',
+        fechaSeguimiento: _resultado == 'seguimiento' ? _fechaSeguimiento : null,
+        esEmergenciaConfirmada: _esEmergenciaConfirmada,
+        resultado: _resultado,
+        derivadoAEspecialidadId:
+            _resultado == 'derivacion' ? _derivadoAEspecialidadId : null,
+      );
+
+      final notifier =
+          ref.read(consultasProvider(widget.params.patient.id).notifier);
+
+      if (_isEditing) {
+        await notifier.updateConsulta(consulta);
+      } else {
+        await notifier.addConsulta(
+          consulta,
+          citaOrigenId: widget.params.citaOrigen?.id,
+        );
+
+        // Si es seguimiento y se solicitó agendar nueva cita automáticamente
+        if (_resultado == 'seguimiento' &&
+            _crearCitaSeguimiento &&
+            _fechaSeguimiento != null) {
+          final nuevaCita = Appointment(
+            id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+            patientId: widget.params.patient.id,
+            especialidadId: _selectedEspecialidadId!,
+            fechaCita: _fechaSeguimiento!,
+            horaCita: '09:00:00',
+            motivo: 'Seguimiento de consulta del ${_fechaConsulta.day}/${_fechaConsulta.month}/${_fechaConsulta.year}',
+            estado: 'pendiente',
+          );
+          await ref.read(appointmentsProvider.notifier).addAppointment(nuevaCita);
+        }
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.success,
+            content: Text(_isEditing
+                ? 'Consulta médica actualizada exitosamente'
+                : 'Atención médica finalizada y registrada correctamente'),
+          ),
+        );
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      setState(() => _errorMessage = 'Error al guardar la consulta: $e');
+      AppLogger.error('ERROR_GUARDAR_CONSULTA', e);
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Widget _sectionHeader(String title, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 12),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppTheme.primary),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final especialidadesAsync = ref.watch(especialidadesProvider);
+    final isEmergencia = _tipoConsulta == 'emergencia';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _isEditing
+              ? 'Editar Consulta'
+              : (isEmergencia ? 'Atención de Emergencia' : 'Atención Médica / Consulta'),
+        ),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+          children: [
+            // Resumen del paciente
+            Card(
+              color: isEmergencia ? AppTheme.errorSoft : AppTheme.primarySoft,
+              child: Padding(
+                padding: const EdgeInsets.all(14.0),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor:
+                          isEmergencia ? AppTheme.error : AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      child: Icon(isEmergencia
+                          ? Icons.emergency_rounded
+                          : Icons.person_rounded),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.params.patient.nombre,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                          Text(
+                            'Expediente: ${widget.params.patient.numeroExpediente}'
+                            '${widget.params.patient.tipoSangre != null ? ' · Tipo: ${widget.params.patient.tipoSangre}' : ''}',
+                            style: const TextStyle(
+                                fontSize: 13, color: AppTheme.textSecondary),
+                          ),
+                          if (widget.params.citaOrigen != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'Cita programada vinculada: ${widget.params.citaOrigen!.fechaCita.day}/${widget.params.citaOrigen!.fechaCita.month} ${widget.params.citaOrigen!.horaCita}',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.primary),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // Selección de Especialidad
+            const SizedBox(height: 12),
+            especialidadesAsync.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (e, _) => Text('Error al cargar especialidades: $e'),
+              data: (especialidades) {
+                if (_selectedEspecialidadId == null && especialidades.isNotEmpty) {
+                  // Si es emergencia, buscar especialidad marcada como tal
+                  final emg = especialidades.where((e) => e.esEmergencia).toList();
+                  if (isEmergencia && emg.isNotEmpty) {
+                    _selectedEspecialidadId = emg.first.id;
+                  } else {
+                    _selectedEspecialidadId = especialidades.first.id;
+                  }
+                }
+                return DropdownButtonFormField<String>(
+                  initialValue: _selectedEspecialidadId,
+                  decoration: const InputDecoration(
+                    labelText: 'Especialidad Médica *',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  items: especialidades
+                      .map((e) => DropdownMenuItem(
+                            value: e.id,
+                            child: Text(e.nombre),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setState(() => _selectedEspecialidadId = v),
+                  validator: (v) =>
+                      v == null ? 'Selecciona una especialidad' : null,
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _ubicacionCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Ubicación / Habitación / Cuarto / Cama del Paciente',
+                hintText: 'Ej. Cuarto 204, Cama 3, Box Urgencias A',
+                prefixIcon: Icon(Icons.meeting_room_outlined),
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+
+            // SECCIÓN 1: Signos Vitales / Triaje
+            _sectionHeader('Signos Vitales y Triaje', Icons.monitor_heart_outlined),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _paCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'P. Arterial (ej. 120/80)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _fcCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'F. Cardíaca (lpm)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _tempCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Temp (°C)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _pesoCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Peso (kg)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _altCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Altura (cm)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _quejaCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Motivo de consulta / Queja principal *',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 2,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'La queja principal es obligatoria'
+                  : null,
+            ),
+
+            // SECCIÓN 2: Anamnesis
+            _sectionHeader('Antecedentes y Alergias', Icons.history_edu_rounded),
+            TextFormField(
+              controller: _antecedentesCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Antecedentes médicos / quirúrgicos',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _alergiasCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Alergias conocidas',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _medicamentosCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Medicamentos actuales',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // SECCIÓN 3: Diagnóstico y Tratamiento
+            _sectionHeader('Diagnóstico y Tratamiento', Icons.medical_services_rounded),
+            TextFormField(
+              controller: _dxCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Diagnóstico clínico *',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 2,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'El diagnóstico es obligatorio'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _ttoCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Tratamiento e indicaciones médicas *',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 3,
+              validator: (v) => (v == null || v.trim().isEmpty)
+                  ? 'El tratamiento es obligatorio'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _obsCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Observaciones / Notas adicionales',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              maxLines: 2,
+            ),
+
+            // SECCIÓN 4: Variables Ginecológicas / Obstétricas (Acordeón)
+            const SizedBox(height: 12),
+            ExpansionTile(
+              initiallyExpanded: _showGinecologia,
+              onExpansionChanged: (expanded) =>
+                  setState(() => _showGinecologia = expanded),
+              leading: const Icon(Icons.pregnant_woman_rounded,
+                  color: AppTheme.primary),
+              title: const Text(
+                'Variables de Especialidad (Ginecología / Obstetricia)',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _gCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'G (Gestas)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _pCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'P (Partos)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _aCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'A (Abortos)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _cCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'C (Cesáreas)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: _pickFpp,
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  labelText: 'FPP (Fecha Parto)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                                child: Text(_fpp == null
+                                    ? 'Seleccionar…'
+                                    : '${_fpp!.day}/${_fpp!.month}/${_fpp!.year}'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _urCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'UR',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _auCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Alt. Uterina (cm)',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _fcfCtrl,
+                              decoration: const InputDecoration(
+                                labelText: 'Frec. Fetal',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            // SECCIÓN 5: Resultado Clínico (Alta / Seguimiento / Derivación)
+            _sectionHeader('Resultado de la Atención', Icons.assignment_turned_in_rounded),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'alta',
+                  label: Text('Alta'),
+                  icon: Icon(Icons.check_circle_outline),
+                ),
+                ButtonSegment(
+                  value: 'seguimiento',
+                  label: Text('Seguimiento'),
+                  icon: Icon(Icons.replay_rounded),
+                ),
+                ButtonSegment(
+                  value: 'derivacion',
+                  label: Text('Derivación'),
+                  icon: Icon(Icons.arrow_outward_rounded),
+                ),
+              ],
+              selected: {_resultado},
+              onSelectionChanged: (newSelection) {
+                setState(() => _resultado = newSelection.first);
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // Opciones específicas según el resultado seleccionado
+            if (_resultado == 'seguimiento') ...[
+              Card(
+                color: AppTheme.surfaceSecondary,
+                child: Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Programación de Seguimiento',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      const SizedBox(height: 8),
+                      InkWell(
+                        onTap: _pickFechaSeguimiento,
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Fecha de Seguimiento *',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          child: Text(_fechaSeguimiento == null
+                              ? 'Toca para seleccionar fecha…'
+                              : '${_fechaSeguimiento!.day}/${_fechaSeguimiento!.month}/${_fechaSeguimiento!.year}'),
+                        ),
+                      ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Agendar cita de control automáticamente',
+                            style: TextStyle(fontSize: 13)),
+                        subtitle: const Text(
+                            'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
+                            style: TextStyle(fontSize: 11)),
+                        value: _crearCitaSeguimiento,
+                        onChanged: (v) =>
+                            setState(() => _crearCitaSeguimiento = v ?? true),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else if (_resultado == 'derivacion') ...[
+              Card(
+                color: AppTheme.secondarySoft,
+                child: Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Destino de Derivación',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      const SizedBox(height: 8),
+                      especialidadesAsync.when(
+                        loading: () => const LinearProgressIndicator(),
+                        error: (e, _) => Text('Error: $e'),
+                        data: (especialidades) {
+                          final disponibles = especialidades
+                              .where((e) => e.id != _selectedEspecialidadId)
+                              .toList();
+                          return DropdownButtonFormField<String>(
+                            initialValue: _derivadoAEspecialidadId,
+                            decoration: const InputDecoration(
+                              labelText: 'Derivar a Especialidad *',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                            items: disponibles
+                                .map((e) => DropdownMenuItem(
+                                      value: e.id,
+                                      child: Text(e.nombre),
+                                    ))
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _derivadoAEspecialidadId = v),
+                            validator: (v) => _resultado == 'derivacion' && v == null
+                                ? 'Selecciona la especialidad de destino'
+                                : null,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            if (_errorMessage.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage,
+                style: const TextStyle(color: AppTheme.error, fontSize: 13),
+              ),
+            ],
+
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: _isSaving ? null : _guardarConsulta,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                backgroundColor: isEmergencia ? AppTheme.error : AppTheme.primary,
+              ),
+              icon: _isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.save_rounded),
+              label: Text(
+                _isSaving
+                    ? 'Guardando atención…'
+                    : (_isEditing ? 'Guardar Cambios' : 'Finalizar y Registrar Atención'),
+                style: const TextStyle(fontSize: 16),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

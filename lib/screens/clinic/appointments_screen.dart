@@ -1,8 +1,8 @@
 /// ═════════════════════════════════════════════
 /// FILE: appointments_screen.dart
-/// PURPOSE: Agenda de citas con calendario (table_calendar) y alta de nuevas citas
+/// PURPOSE: Agenda de citas médicas con calendario, selección de especialidad y ciclo de atención
 /// STATUS: READY
-/// NEXT PHASE: Estado de asistencia y agenda del día en Fase 2
+/// NEXT PHASE: Notificaciones automáticas de recordatorio al paciente
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -12,23 +12,21 @@ import 'package:table_calendar/table_calendar.dart';
 import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
 import '../../models/enums.dart';
+import '../../models/especialidad_model.dart';
 import '../../models/patient_model.dart';
 import '../../providers/appointment_provider.dart';
+import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/custom_app_bar.dart';
+import 'consulta_form_screen.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / CLINIC       ║
 // ╚════════════════════════╝
 
 class AppointmentsScreen extends ConsumerStatefulWidget {
-  /// ─────────────────────────────────────
-  /// SCREEN: AppointmentsScreen
-  /// PURPOSE: Agenda y gestión de citas de pacientes
-  /// ROLE: CLINIC
-  /// ─────────────────────────────────────
   const AppointmentsScreen({super.key});
 
   @override
@@ -36,17 +34,11 @@ class AppointmentsScreen extends ConsumerStatefulWidget {
 }
 
 class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
-  // ╔═══════════════════════════════════════╗
-  // ║ VARIABLES DE ESTADO
-  // ╚═══════════════════════════════════════╝
   late DateTime _focusedDay;
   late DateTime _selectedDay;
   bool _isSaving = false;
   String _errorMessage = '';
 
-  // ╔═══════════════════════════════════════╗
-  // ║ LIFECYCLE
-  // ╚═══════════════════════════════════════╝
   @override
   void initState() {
     super.initState();
@@ -55,24 +47,25 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     AppLogger.log('APPOINTMENTS: Agenda inicializada');
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
   DateTime _normalize(DateTime d) => DateTime(d.year, d.month, d.day);
 
   Map<DateTime, List<Appointment>> _eventsByDay(List<Appointment> citas) {
     final map = <DateTime, List<Appointment>>{};
     for (final cita in citas) {
-      map.putIfAbsent(_normalize(cita.fecha), () => []).add(cita);
+      map.putIfAbsent(_normalize(cita.fechaCita), () => []).add(cita);
     }
     return map;
   }
 
-  List<Appointment> _forDay(DateTime day, Map<DateTime, List<Appointment>> events) =>
+  List<Appointment> _forDay(
+          DateTime day, Map<DateTime, List<Appointment>> events) =>
       events[_normalize(day)] ?? const [];
 
   Future<void> _showNuevaCita() async {
     final patients = ref.read(patientsProvider).valueOrNull ?? const <Patient>[];
+    final especialidades =
+        ref.read(especialidadesProvider).valueOrNull ?? const <Especialidad>[];
+
     if (patients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -81,7 +74,15 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
       return;
     }
 
+    if (especialidades.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cargando especialidades médicas...')),
+      );
+      return;
+    }
+
     Patient? selectedPatient = patients.first;
+    Especialidad? selectedEspecialidad = especialidades.first;
     DateTime fecha = _selectedDay;
     TimeOfDay hora = const TimeOfDay(hour: 9, minute: 0);
     final motivoCtrl = TextEditingController();
@@ -113,7 +114,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
             }
 
             return AlertDialog(
-              title: const Text('Nueva Cita',
+              title: const Text('Nueva Cita Médica',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               content: Form(
                 key: formKey,
@@ -135,6 +136,22 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                             setDialogState(() => selectedPatient = v!),
                         validator: (v) =>
                             v == null ? 'Selecciona un paciente' : null,
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<Especialidad>(
+                        initialValue: selectedEspecialidad,
+                        decoration: const InputDecoration(
+                            labelText: 'Especialidad *',
+                            border: OutlineInputBorder(),
+                            isDense: true),
+                        items: especialidades
+                            .map((e) => DropdownMenuItem(
+                                value: e, child: Text(e.nombre)))
+                            .toList(),
+                        onChanged: (v) =>
+                            setDialogState(() => selectedEspecialidad = v!),
+                        validator: (v) =>
+                            v == null ? 'Selecciona una especialidad' : null,
                       ),
                       const SizedBox(height: 12),
                       InkWell(
@@ -165,7 +182,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                       TextFormField(
                         controller: motivoCtrl,
                         decoration: const InputDecoration(
-                            labelText: 'Motivo',
+                            labelText: 'Motivo de consulta',
                             border: OutlineInputBorder(),
                             isDense: true),
                       ),
@@ -179,7 +196,6 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   child: const Text('Cancelar'),
                 ),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(),
                   onPressed: () {
                     if (formKey.currentState!.validate()) {
                       Navigator.pop(context, true);
@@ -195,9 +211,16 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
       },
     );
 
-    if (ok != true || selectedPatient == null || !mounted) return;
+    if (ok != true ||
+        selectedPatient == null ||
+        selectedEspecialidad == null ||
+        !mounted) {
+      return;
+    }
+
     await _guardarCita(
       patientId: selectedPatient!.id,
+      especialidadId: selectedEspecialidad!.id,
       fecha: fecha,
       hora: hora,
       motivo: motivoCtrl.text.trim(),
@@ -206,6 +229,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
 
   Future<void> _guardarCita({
     required String patientId,
+    required String especialidadId,
     required DateTime fecha,
     required TimeOfDay hora,
     required String motivo,
@@ -218,10 +242,12 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
       final cita = Appointment(
         id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
         patientId: patientId,
-        fecha: _normalize(fecha),
-        hora:
+        especialidadId: especialidadId,
+        fechaCita: _normalize(fecha),
+        horaCita:
             '${hora.hour.toString().padLeft(2, '0')}:${hora.minute.toString().padLeft(2, '0')}:00',
         motivo: motivo.isEmpty ? null : motivo,
+        estado: 'pendiente',
       );
       await ref.read(appointmentsProvider.notifier).addAppointment(cita);
     } catch (e) {
@@ -232,15 +258,186 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     }
   }
 
-  String _patientName(Patient? patient) => patient?.nombre ?? 'Paciente sin nombre';
+  Future<void> _iniciarTriajeModal(Appointment cita, Patient paciente) async {
+    final paCtrl = TextEditingController();
+    final fcCtrl = TextEditingController();
+    final tempCtrl = TextEditingController();
+    final pesoCtrl = TextEditingController();
+    final altCtrl = TextEditingController();
+    final quejaCtrl = TextEditingController(text: cita.motivo ?? '');
 
-  // ╔═══════════════════════════════════════╗
-  // ║ UI BUILD
-  // ╚═══════════════════════════════════════╝
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text('Triaje: ${paciente.nombre}',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Registra la llegada del paciente y sus signos vitales de triaje.',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: paCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'P. Arterial', isDense: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: fcCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'FC (lpm)', isDense: true),
+                        keyboardType: TextInputType.number,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: tempCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'Temp (°C)', isDense: true),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: pesoCtrl,
+                        decoration: const InputDecoration(
+                            labelText: 'Peso (kg)', isDense: true),
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: quejaCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Queja / Síntomas principales',
+                    isDense: true,
+                  ),
+                  maxLines: 2,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(Icons.check_rounded, size: 16),
+              label: const Text('Registrar Triaje'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (result == true && mounted) {
+      await ref.read(appointmentsProvider.notifier).cambiarEstado(
+            cita.id,
+            'triaje',
+            descripcionAudit:
+                'Triaje registrado para paciente ${paciente.nombre}. PA: ${paCtrl.text}',
+          );
+
+      if (mounted) {
+        final atenderAhora = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Triaje Completado'),
+            content: Text(
+                '¿Deseas iniciar la consulta médica de "${paciente.nombre}" en este momento?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Dejar en sala de espera'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Iniciar Consulta'),
+              ),
+            ],
+          ),
+        );
+
+        if (atenderAhora == true && mounted) {
+          _abrirConsulta(
+            cita: cita,
+            paciente: paciente,
+            pa: paCtrl.text,
+            fc: int.tryParse(fcCtrl.text),
+            temp: double.tryParse(tempCtrl.text),
+            peso: double.tryParse(pesoCtrl.text),
+            alt: double.tryParse(altCtrl.text),
+            queja: quejaCtrl.text,
+          );
+        }
+      }
+    }
+  }
+
+  void _abrirConsulta({
+    required Appointment cita,
+    required Patient paciente,
+    String? pa,
+    int? fc,
+    double? temp,
+    double? peso,
+    double? alt,
+    String? queja,
+  }) {
+    if (cita.estado != 'en_atencion') {
+      ref.read(appointmentsProvider.notifier).cambiarEstado(
+            cita.id,
+            'en_atencion',
+            descripcionAudit: 'Médico inició consulta para paciente ${paciente.nombre}',
+          );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ConsultaFormScreen(
+          params: ConsultaFormParams(
+            patient: paciente,
+            citaOrigen: cita,
+            isEmergencia: false,
+            especialidadIdInicial: cita.especialidadId,
+            presionArterialInicial: pa,
+            frecuenciaCardiacaInicial: fc,
+            temperaturaInicial: temp,
+            pesoInicial: peso,
+            alturaInicial: alt,
+            quejaPrincipalInicial: queja ?? cita.motivo,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final citasAsync = ref.watch(appointmentsProvider);
     final patientsAsync = ref.watch(patientsProvider);
+    final especialidadesAsync = ref.watch(especialidadesProvider);
 
     return Scaffold(
       appBar: const CustomAppBar(
@@ -268,6 +465,10 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
             for (final p in patientsAsync.valueOrNull ?? const <Patient>[])
               p.id: p
           };
+          final espById = {
+            for (final e in especialidadesAsync.valueOrNull ?? const <Especialidad>[])
+              e.id: e.nombre
+          };
 
           return RefreshIndicator(
             onRefresh: () =>
@@ -275,12 +476,10 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
             child: ListView(
               children: [
                 TableCalendar<Appointment>(
-                  firstDay: DateTime.now()
-                      .subtract(const Duration(days: 30)),
+                  firstDay: DateTime.now().subtract(const Duration(days: 30)),
                   lastDay: DateTime.now().add(const Duration(days: 365)),
                   focusedDay: _focusedDay,
-                  selectedDayPredicate: (day) =>
-                      isSameDay(day, _selectedDay),
+                  selectedDayPredicate: (day) => isSameDay(day, _selectedDay),
                   eventLoader: (day) => events[_normalize(day)] ?? const [],
                   calendarFormat: CalendarFormat.month,
                   startingDayOfWeek: StartingDayOfWeek.monday,
@@ -348,11 +547,62 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                   )
                 else
                   ...dayEvents.map(
-                    (cita) => AppointmentCard(
-                      appointment: cita,
-                      patientName: _patientName(patientsById[cita.patientId]),
-                    ),
+                    (cita) {
+                      final paciente = patientsById[cita.patientId];
+                      return AppointmentCard(
+                        appointment: cita,
+                        patientName: paciente?.nombre,
+                        especialidadNombre: espById[cita.especialidadId],
+                        onRegistrarTriaje: paciente == null
+                            ? null
+                            : () => _iniciarTriajeModal(cita, paciente),
+                        onIniciarConsulta: paciente == null
+                            ? null
+                            : () => _abrirConsulta(
+                                  cita: cita,
+                                  paciente: paciente,
+                                ),
+                        onCancelar: cita.estado == 'pendiente'
+                            ? () async {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (ctx) => AlertDialog(
+                                    title: const Text('¿Cancelar Cita?'),
+                                    content: const Text(
+                                        'La cita pasará a estado cancelada.'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, false),
+                                        child: const Text('No'),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: AppTheme.error,
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(ctx, true),
+                                        child: const Text('Cancelar Cita'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm == true) {
+                                  await ref
+                                      .read(appointmentsProvider.notifier)
+                                      .cambiarEstado(
+                                        cita.id,
+                                        'cancelada',
+                                        descripcionAudit:
+                                            'Cita de paciente ${paciente?.nombre ?? cita.patientId} cancelada',
+                                      );
+                                }
+                              }
+                            : null,
+                      );
+                    },
                   ),
+                const SizedBox(height: 80),
               ],
             ),
           );

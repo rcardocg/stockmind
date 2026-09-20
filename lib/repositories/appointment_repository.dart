@@ -1,8 +1,8 @@
 /// ═════════════════════════════════════════════
 /// FILE: appointment_repository.dart
-/// PURPOSE: Abstracción de repositorio para la gestión de citas médicas (tabla citas)
+/// PURPOSE: Abstracción de repositorio para la gestión de citas médicas (tabla public.citas)
 /// STATUS: READY
-/// NEXT PHASE: Agenda del día y estados de asistencia en Fase 2
+/// NEXT PHASE: Vinculación con agenda médica por especialista
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/foundation.dart';
@@ -21,7 +21,7 @@ class AppointmentRepository {
       : _supabaseService = supabaseService ?? SupabaseService();
 
   Future<List<Appointment>> getAppointments() async {
-    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.getAppointments() → [calling service]');
+    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.getAppointments()');
     return await _supabaseService.getAppointments();
   }
 
@@ -31,7 +31,27 @@ class AppointmentRepository {
   }
 
   Future<Appointment> addAppointment(Appointment appointment) async {
-    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.addAppointment(${appointment.patientId}) → [calling service]');
+    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.addAppointment(${appointment.patientId})');
     return await _supabaseService.insertAppointment(appointment);
+  }
+
+  Future<void> updateEstado(
+    String appointmentId,
+    String nuevoEstado, {
+    String? consultaId,
+    String? descripcionAudit,
+  }) async {
+    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.updateEstado($appointmentId -> $nuevoEstado)');
+    await _supabaseService.updateAppointmentEstado(
+      appointmentId,
+      nuevoEstado,
+      consultaId: consultaId,
+      descripcionAudit: descripcionAudit,
+    );
+  }
+
+  Future<void> deleteAppointment(String appointmentId) async {
+    debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.deleteAppointment($appointmentId)');
+    await _supabaseService.deleteAppointment(appointmentId);
   }
 }

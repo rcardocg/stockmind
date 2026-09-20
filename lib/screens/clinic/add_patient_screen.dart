@@ -1,16 +1,18 @@
 /// ═════════════════════════════════════════════
 /// FILE: add_patient_screen.dart
-/// PURPOSE: Pantalla para el registro de nuevos pacientes clínicos
+/// PURPOSE: Registro de expediente de paciente con prevención de duplicados y contacto de emergencia
 /// STATUS: READY
-/// NEXT PHASE: Preview de antecedentes y contacto de emergencia en Fase 2
+/// NEXT PHASE: Escaneo de DPI / Código de barras en Fase 3
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../models/contacto_emergencia_model.dart';
 import '../../models/enums.dart';
 import '../../models/patient_model.dart';
+import '../../providers/app_providers.dart';
 import '../../providers/patient_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/custom_app_bar.dart';
@@ -19,7 +21,6 @@ import '../../widgets/custom_app_bar.dart';
 // ║ SCREENS / CLINIC       ║
 // ╚════════════════════════╝
 
-/// Opciones para los listados del formulario.
 const _tiposSangre = ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const _estadosCiviles = [
   '',
@@ -31,11 +32,6 @@ const _estadosCiviles = [
 ];
 
 class AddPatientScreen extends ConsumerStatefulWidget {
-  /// ─────────────────────────────────────
-  /// SCREEN: AddPatientScreen
-  /// PURPOSE: Registrar un nuevo expediente de paciente
-  /// ROLE: CLINIC
-  /// ─────────────────────────────────────
   const AddPatientScreen({super.key});
 
   @override
@@ -43,9 +39,6 @@ class AddPatientScreen extends ConsumerStatefulWidget {
 }
 
 class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
-  // ╔═══════════════════════════════════════╗
-  // ║ VARIABLES DE ESTADO
-  // ╚═══════════════════════════════════════╝
   final _formKey = GlobalKey<FormState>();
   bool _isSaving = false;
   String _errorMessage = '';
@@ -61,13 +54,14 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
   final _seguroCompaniaCtrl = TextEditingController();
   final _seguroPolizaCtrl = TextEditingController();
 
+  // Contacto de Emergencia
+  final _contactoNombreCtrl = TextEditingController();
+  final _contactoTelCtrl = TextEditingController();
+
   DateTime? _fechaNacimiento;
   String _tipoSangre = '';
   String _estadoCivil = '';
 
-  // ╔═══════════════════════════════════════╗
-  // ║ LIFECYCLE
-  // ╚═══════════════════════════════════════╝
   @override
   void initState() {
     super.initState();
@@ -86,17 +80,16 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
     _dpiCtrl.dispose();
     _seguroCompaniaCtrl.dispose();
     _seguroPolizaCtrl.dispose();
+    _contactoNombreCtrl.dispose();
+    _contactoTelCtrl.dispose();
     super.dispose();
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
   Future<void> _pickFechaNacimiento() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _fechaNacimiento ?? DateTime.now(),
-      firstDate: DateTime(1940),
+      firstDate: DateTime(1920),
       lastDate: DateTime.now(),
       helpText: 'Fecha de nacimiento',
     );
@@ -114,36 +107,74 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
     });
 
     try {
+      final repo = ref.read(patientRepositoryProvider);
+
+      // Verificación de duplicado por expediente
+      final existente = await repo.findPatientByDpiOrExpediente(_expedienteCtrl.text.trim());
+      if (existente != null) {
+        setState(() {
+          _errorMessage =
+              'Ya existe un paciente con el expediente "${_expedienteCtrl.text.trim()}": ${existente.nombre}. Evita duplicar pacientes.';
+        });
+        return;
+      }
+
+      // Verificación de duplicado por DPI (si fue ingresado)
+      if (_dpiCtrl.text.trim().isNotEmpty) {
+        final existenteDpi = await repo.findPatientByDpiOrExpediente(_dpiCtrl.text.trim());
+        if (existenteDpi != null) {
+          setState(() {
+            _errorMessage =
+                'Ya existe un paciente con el DPI "${_dpiCtrl.text.trim()}": ${existenteDpi.nombre}. Evita duplicar pacientes.';
+          });
+          return;
+        }
+      }
+
       final patient = Patient(
-        // El id se ignora en el insert (lo genera Postgres); placeholder para el assert del modelo.
         id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
         numeroExpediente: _expedienteCtrl.text.trim(),
         nombre: _nombreCtrl.text.trim(),
         email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
-        telefono: _telefonoCtrl.text.trim().isEmpty
-            ? null
-            : _telefonoCtrl.text.trim(),
+        telefono: _telefonoCtrl.text.trim().isEmpty ? null : _telefonoCtrl.text.trim(),
         fechaNacimiento: _fechaNacimiento,
-        direccion: _direccionCtrl.text.trim().isEmpty
-            ? null
-            : _direccionCtrl.text.trim(),
+        direccion: _direccionCtrl.text.trim().isEmpty ? null : _direccionCtrl.text.trim(),
         tipoSangre: _tipoSangre.isEmpty ? null : _tipoSangre,
         estadoCivil: _estadoCivil.isEmpty ? null : _estadoCivil,
-        profesion: _profesionCtrl.text.trim().isEmpty
-            ? null
-            : _profesionCtrl.text.trim(),
+        profesion: _profesionCtrl.text.trim().isEmpty ? null : _profesionCtrl.text.trim(),
         nit: _nitCtrl.text.trim().isEmpty ? null : _nitCtrl.text.trim(),
         dpi: _dpiCtrl.text.trim().isEmpty ? null : _dpiCtrl.text.trim(),
-        seguroCompania: _seguroCompaniaCtrl.text.trim().isEmpty
-            ? null
-            : _seguroCompaniaCtrl.text.trim(),
-        seguroPoliza: _seguroPolizaCtrl.text.trim().isEmpty
-            ? null
-            : _seguroPolizaCtrl.text.trim(),
+        seguroCompania:
+            _seguroCompaniaCtrl.text.trim().isEmpty ? null : _seguroCompaniaCtrl.text.trim(),
+        seguroPoliza:
+            _seguroPolizaCtrl.text.trim().isEmpty ? null : _seguroPolizaCtrl.text.trim(),
       );
 
-      await ref.read(patientsProvider.notifier).addPatient(patient);
-      if (mounted) Navigator.pop(context);
+      final creado = await ref.read(patientRepositoryProvider).addPatient(patient);
+      await ref.read(patientsProvider.notifier).refresh();
+
+      // Si se ingresó contacto de emergencia, guardarlo
+      if (_contactoNombreCtrl.text.trim().isNotEmpty &&
+          _contactoTelCtrl.text.trim().isNotEmpty) {
+        final contacto = ContactoEmergencia(
+          id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+          pacienteId: creado.id,
+          nombre: _contactoNombreCtrl.text.trim(),
+          telefono: _contactoTelCtrl.text.trim(),
+          tipoSangre: _tipoSangre.isEmpty ? null : _tipoSangre,
+        );
+        await repo.saveContactoEmergencia(contacto);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.success,
+            content: Text('Paciente "${creado.nombre}" registrado exitosamente'),
+          ),
+        );
+        Navigator.pop(context);
+      }
     } catch (e) {
       setState(() => _errorMessage = 'No se pudo registrar: $e');
       AppLogger.error('ERROR_ADD_PATIENT', e);
@@ -152,9 +183,6 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
     }
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ UI BUILD
-  // ╚═══════════════════════════════════════╝
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -167,6 +195,16 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            const Text(
+              'DATOS DEL EXPEDIENTE',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
             TextFormField(
               controller: _expedienteCtrl,
               decoration: const InputDecoration(
@@ -195,9 +233,36 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
               children: [
                 Expanded(
                   child: TextFormField(
+                    controller: _dpiCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'DPI / Documento de identificación',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _nitCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'NIT',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
                     controller: _emailCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Correo',
+                      labelText: 'Correo electrónico',
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
@@ -296,37 +361,11 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
             TextFormField(
               controller: _direccionCtrl,
               decoration: const InputDecoration(
-                labelText: 'Dirección',
+                labelText: 'Dirección residencial',
                 border: OutlineInputBorder(),
                 isDense: true,
               ),
               textCapitalization: TextCapitalization.words,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _nitCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'NIT',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextFormField(
-                    controller: _dpiCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'DPI',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-              ],
             ),
             const SizedBox(height: 12),
             Row(
@@ -339,7 +378,6 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    textCapitalization: TextCapitalization.words,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -355,6 +393,47 @@ class _AddPatientScreenState extends ConsumerState<AddPatientScreen> {
                 ),
               ],
             ),
+
+            const SizedBox(height: 20),
+            const Divider(),
+            const SizedBox(height: 8),
+            const Text(
+              'CONTACTO DE EMERGENCIA (OPCIONAL)',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 0.6,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactoNombreCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre del contacto',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _contactoTelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Teléfono de urgencia',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    keyboardType: TextInputType.phone,
+                  ),
+                ),
+              ],
+            ),
+
             if (_errorMessage.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
