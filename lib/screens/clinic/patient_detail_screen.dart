@@ -13,6 +13,7 @@ import '../../models/appointment_model.dart';
 import '../../models/consulta_model.dart';
 import '../../models/contacto_emergencia_model.dart';
 import '../../models/especialidad_model.dart';
+import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/appointment_provider.dart';
@@ -30,8 +31,10 @@ import 'consulta_form_screen.dart';
 
 class PatientDetailScreen extends ConsumerStatefulWidget {
   final Patient patient;
+  final ClinicScope scopeInicial;
 
-  const PatientDetailScreen({super.key, required this.patient});
+  const PatientDetailScreen(
+      {super.key, required this.patient, this.scopeInicial = ClinicScope.todas});
 
   @override
   ConsumerState<PatientDetailScreen> createState() => _PatientDetailScreenState();
@@ -265,7 +268,23 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     }
   }
 
+  ClinicScope _scope() {
+    if (widget.scopeInicial != ClinicScope.todas) return widget.scopeInicial;
+    // El scope puede llegar por argumentos de ruta junto al paciente.
+    // Se lee en build (con context); aquí fallback sin filtro.
+    return ClinicScope.todas;
+  }
+
+  String? _scopeId() {
+    final scope = _scope();
+    final lista =
+        ref.read(especialidadesProvider).valueOrNull ?? const <Especialidad>[];
+    return scopeEspecialidadId(lista, scope);
+  }
+
   Future<void> _abrirFormularioConsulta([Consulta? consulta]) async {
+    final scope = _scope();
+    final scopeId = _scopeId();
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -273,6 +292,10 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           params: ConsultaFormParams(
             patient: _patient,
             consultaOriginal: consulta,
+            // Con scope, la FK queda fijada al área del módulo.
+            especialidadIdInicial:
+                consulta?.especialidadId ?? scopeId,
+            bloquearEspecialidad: scope != ClinicScope.todas,
           ),
         ),
       ),
@@ -580,6 +603,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   Widget _buildConsultasTab() {
     final consultasAsync = ref.watch(consultasProvider(_patient.id));
     final especialidadesAsync = ref.watch(especialidadesProvider);
+    final scope = _scope();
+    final scopeId = _scopeId();
+    // Emergencia no maneja citas: se oculta la acción de agendar seguimiento.
 
     return consultasAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -591,7 +617,10 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         ),
       ),
       data: (consultas) {
-        if (consultas.isEmpty) {
+        final visibles = scopeId == null
+            ? consultas
+            : consultas.where((c) => c.especialidadId == scopeId).toList();
+        if (visibles.isEmpty) {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -621,16 +650,18 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
 
         return ListView.builder(
           padding: const EdgeInsets.only(top: 8, bottom: 96),
-          itemCount: consultas.length,
+          itemCount: visibles.length,
           itemBuilder: (context, index) {
-            final consulta = consultas[index];
+            final consulta = visibles[index];
             return ConsultaCard(
               consulta: consulta,
               especialidadNombre: espMap[consulta.especialidadId],
               derivadoANombre: espMap[consulta.derivadoAEspecialidadId],
               onEdit: () => _abrirFormularioConsulta(consulta),
               onDelete: () => _confirmDeleteConsulta(consulta),
-              onAgendarSeguimiento: () async {
+              onAgendarSeguimiento: scope == ClinicScope.emergencia
+                  ? null
+                  : () async {
                 if (consulta.fechaSeguimiento == null) return;
                 final nuevaCita = Appointment(
                   id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
@@ -663,13 +694,31 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   Widget _buildCitasTab() {
     final citasAsync = ref.watch(appointmentsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
+    final scope = _scope();
+    final scopeId = _scopeId();
+
+    // Emergencia no maneja citas: toda atención es por ingreso directo.
+    if (scope == ClinicScope.emergencia) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Emergencia no maneja citas.\nLas atenciones se registran por ingreso directo en el historial.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppTheme.textSecondary),
+          ),
+        ),
+      );
+    }
 
     return citasAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Error: $e')),
       data: (citas) {
-        final citasPaciente =
-            citas.where((c) => c.patientId == _patient.id).toList();
+        final citasPaciente = citas
+            .where((c) => c.patientId == _patient.id)
+            .where((c) => scopeId == null || c.especialidadId == scopeId)
+            .toList();
 
         if (citasPaciente.isEmpty) {
           return const Center(
@@ -704,6 +753,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                               patient: _patient,
                               citaOrigen: cita,
                               especialidadIdInicial: cita.especialidadId,
+                              bloquearEspecialidad:
+                                  scope != ClinicScope.todas,
                             ),
                           ),
                         ),

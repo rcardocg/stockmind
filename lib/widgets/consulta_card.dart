@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import '../config/theme.dart';
 import '../models/consulta_model.dart';
+import '../models/especialidad_tipo.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -149,10 +150,22 @@ class _ConsultaCardState extends State<ConsultaCard> {
     final c = widget.consulta;
     final isEmergencia = c.tipoConsulta == 'emergencia';
 
-    // Formato GPA ginecológico
+    // Slot por especialidad vía enum (inferido de datos_adicionales para
+    // compatibilidad con consultas ya guardadas).
+    final tipoDatos = tipoDeDatosAdicionales(c.datosAdicionales);
     final gpaFormat = [c.g, c.p, c.a, c.c]
         .where((v) => v != null && v.isNotEmpty)
         .join('/');
+    final hasGineData = tipoDatos == EspecialidadTipo.ginecologia;
+    // Claves no-gine para reuso futuro (otras especialidades): se listan
+    // genéricamente sin asumir ginecología.
+    const gineKeys = {
+      'g', 'p', 'a', 'c', 'fpp', 'ur', 'altura_uterina', 'frecuencia_fetal'
+    };
+    final extrasGenericos = (c.datosAdicionales ?? {})
+        .entries
+        .where((e) => !gineKeys.contains(e.key))
+        .toList();
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -322,12 +335,9 @@ class _ConsultaCardState extends State<ConsultaCard> {
                   _detailRow('Tratamiento', c.tratamiento),
                   _detailRow('Observaciones', c.observaciones),
 
-                  // Variables ginecológicas en datos_adicionales
-                  if (gpaFormat.isNotEmpty ||
-                      c.fpp != null ||
-                      _value(c.ur) != null ||
-                      _value(c.alturaUterina) != null ||
-                      _value(c.frecuenciaFetal) != null) ...[
+                  // Variables por especialidad (FK): gine solo si trae datos gine,
+                  // genéricos para cualquier otra especialidad futura.
+                  if (hasGineData) ...[
                     _sectionTitle('Variables de Especialidad (Ginecología)'),
                     if (gpaFormat.isNotEmpty) _detailRow('G/P/A/C', gpaFormat),
                     if (c.fpp != null) _detailRow('FPP', _fmtDate(c.fpp!)),
@@ -335,6 +345,11 @@ class _ConsultaCardState extends State<ConsultaCard> {
                     if (_value(c.alturaUterina) != null)
                       _detailRow('Altura uterina', '${c.alturaUterina} cm'),
                     _detailRow('Frecuencia fetal', c.frecuenciaFetal),
+                  ],
+                  if (extrasGenericos.isNotEmpty) ...[
+                    _sectionTitle('Variables de Especialidad'),
+                    for (final e in extrasGenericos)
+                      _detailRow(e.key, e.value?.toString()),
                   ],
 
                   // Botón si requiere seguimiento y aún no se agendó

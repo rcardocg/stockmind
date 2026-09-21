@@ -138,6 +138,35 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  // ─────────────────────────────────────
+  // TEMPORAL (con permiso): accesos por módulo de especialidad.
+  // La FK se resuelve POST-login en ClinicHome (pre-login no hay sesión
+  // para leer `especialidades` por RLS). Revertir junto a DEV LOGIN.
+  // ─────────────────────────────────────
+  Future<void> _enterModuloEspecialidad(String scopeKey) async {
+    FocusScope.of(context).unfocus();
+    AppLogger.warning('LOGIN: acceso temporal a módulo $scopeKey (DEV)');
+    setState(() {
+      isLoading = true;
+      errorMessage = '';
+    });
+
+    try {
+      await ref.read(authProvider.notifier).loginAsDev(UserRole.CLINIC);
+      if (!mounted) return;
+
+      Navigator.pushReplacementNamed(
+        context,
+        RouteNames.CLINIC_HOME,
+        arguments: {'scope': scopeKey},
+      );
+    } catch (e) {
+      setState(() => errorMessage = 'Error al entrar: $e');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
   void _handleForgotPassword() {
     showDialog(
       context: context,
@@ -362,6 +391,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppTheme.brandPurple,
                           side: const BorderSide(color: AppTheme.brandPurple),
+                        ),
+                      ),
+                      // ─────────────────────────────────
+                      // TEMPORAL (con permiso) · Módulos por especialidad
+                      // Revertir junto a DEV LOGIN.
+                      // ─────────────────────────────────
+                      const SizedBox(height: 12),
+                      const Divider(color: AppTheme.borderSubtle),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'TEMPORAL · MÓDULOS POR ESPECIALIDAD',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.8,
+                          color: AppTheme.warning,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Cada módulo filtra pacientes, citas y consultas por su especialidad (FK).',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed:
+                            isLoading ? null : () => _enterModuloEspecialidad('gine'),
+                        icon: const Icon(Icons.pregnant_woman_rounded, size: 18),
+                        label: const Text('Módulo Clínico Ginecología'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.primary,
+                          side: const BorderSide(color: AppTheme.primary),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed:
+                            isLoading ? null : () => _enterModuloEspecialidad('emer'),
+                        icon: const Icon(Icons.emergency_rounded, size: 18),
+                        label: const Text('Módulo Clínico Emergencia'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.error,
+                          side: const BorderSide(color: AppTheme.error),
                         ),
                       ),
                     ],

@@ -62,3 +62,10 @@ final consultasProvider =
     AsyncNotifierProvider.family<ConsultaNotifier, List<Consulta>, String>(
   ConsultaNotifier.new,
 );
+
+/// Consultas reactivas por especialidad (FK especialidad_id).
+/// Cada módulo (gine/emer) solo ve lo suyo.
+final consultasPorEspecialidadProvider =
+    FutureProvider.family<List<Consulta>, String>((ref, especialidadId) async {
+  return ref.watch(consultaRepositoryProvider).getConsultasByEspecialidad(especialidadId);
+});

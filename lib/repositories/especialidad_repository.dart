@@ -24,4 +24,25 @@ class EspecialidadRepository {
     debugPrint('[STOCKMIND] [ESPECIALIDAD_REPOSITORY] Repository.getEspecialidades()');
     return await _supabaseService.getEspecialidades();
   }
+
+  Future<Especialidad> createEspecialidad({
+    required String nombre,
+    bool esEmergencia = false,
+  }) async {
+    debugPrint('[STOCKMIND] [ESPECIALIDAD_REPOSITORY] Repository.createEspecialidad($nombre)');
+    return await _supabaseService.insertEspecialidad(
+      nombre: nombre,
+      esEmergencia: esEmergencia,
+    );
+  }
+
+  Future<Especialidad> updateEspecialidad(Especialidad especialidad) async {
+    debugPrint('[STOCKMIND] [ESPECIALIDAD_REPOSITORY] Repository.updateEspecialidad(${especialidad.id})');
+    return await _supabaseService.updateEspecialidad(especialidad);
+  }
+
+  Future<void> deleteEspecialidad(String id) async {
+    debugPrint('[STOCKMIND] [ESPECIALIDAD_REPOSITORY] Repository.deleteEspecialidad($id)');
+    return await _supabaseService.deleteEspecialidad(id);
+  }
 }

@@ -12,6 +12,8 @@ import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../models/patient_model.dart';
 import '../../navigation/route_names.dart';
+import '../../models/especialidad_tipo.dart';
+import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
 import '../../widgets/custom_app_bar.dart';
 import 'consulta_form_screen.dart';
@@ -21,7 +23,9 @@ import 'consulta_form_screen.dart';
 // ╚════════════════════════╝
 
 class EmergencyScreen extends ConsumerStatefulWidget {
-  const EmergencyScreen({super.key});
+  final ClinicScope scopeInicial;
+
+  const EmergencyScreen({super.key, this.scopeInicial = ClinicScope.todas});
 
   @override
   ConsumerState<EmergencyScreen> createState() => _EmergencyScreenState();
@@ -53,6 +57,11 @@ class _EmergencyScreenState extends ConsumerState<EmergencyScreen> {
     super.dispose();
   }
 
+  ClinicScope _scope() {
+    if (widget.scopeInicial != ClinicScope.todas) return widget.scopeInicial;
+    return ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
+  }
+
   void _pasarAConsulta() {
     if (_selectedPatient == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -65,13 +74,21 @@ class _EmergencyScreenState extends ConsumerState<EmergencyScreen> {
 
     if (!_formKey.currentState!.validate()) return;
 
+    // Con scope, la FK queda fijada al área del módulo.
+    final scope = _scope();
+    final espLista =
+        ref.read(especialidadesProvider).valueOrNull ?? const [];
+    final scopeId = scopeEspecialidadId(espLista, scope);
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => ConsultaFormScreen(
           params: ConsultaFormParams(
             patient: _selectedPatient!,
-            isEmergencia: true,
+            isEmergencia: scope == ClinicScope.todas ? true : scope == ClinicScope.emergencia,
+            especialidadIdInicial: scopeId,
+            bloquearEspecialidad: scope != ClinicScope.todas,
             presionArterialInicial:
                 _paCtrl.text.trim().isEmpty ? null : _paCtrl.text.trim(),
             frecuenciaCardiacaInicial: int.tryParse(_fcCtrl.text.trim()),

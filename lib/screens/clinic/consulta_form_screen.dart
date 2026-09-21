@@ -11,11 +11,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
 import '../../models/consulta_model.dart';
+import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../providers/appointment_provider.dart';
 import '../../providers/consulta_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../utils/app_logger.dart';
+import '../../widgets/especialidad_sections.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / CLINIC       ║
@@ -28,6 +30,9 @@ class ConsultaFormParams {
   final Appointment? citaOrigen;
   final bool isEmergencia;
   final String? especialidadIdInicial;
+  /// Cuando el módulo entra con scope (gine/emer), la FK queda fijada
+  /// y el dropdown se bloquea para no fugar pacientes a otras áreas.
+  final bool bloquearEspecialidad;
 
   // Signos vitales precargados desde el triaje
   final String? presionArterialInicial;
@@ -45,6 +50,7 @@ class ConsultaFormParams {
     this.citaOrigen,
     this.isEmergencia = false,
     this.especialidadIdInicial,
+    this.bloquearEspecialidad = false,
     this.ubicacionInicial,
     this.presionArterialInicial,
     this.frecuenciaCardiacaInicial,
@@ -201,6 +207,17 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     return t.isEmpty ? null : t;
   }
 
+  /// Tipo de formulario según la FK `especialidad_id`.
+  /// El esqueleto es único; el slot de campos se decide aquí vía enum.
+  EspecialidadTipo _tipoActual() {
+    final lista = ref.read(especialidadesProvider).valueOrNull ?? const [];
+    if (_selectedEspecialidadId == null) return EspecialidadTipo.general;
+    for (final e in lista) {
+      if (e.id == _selectedEspecialidadId) return tipoDeEspecialidad(e);
+    }
+    return EspecialidadTipo.general;
+  }
+
   Future<void> _pickFechaSeguimiento() async {
     final picked = await showDatePicker(
       context: context,
@@ -256,16 +273,22 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     });
 
     try {
-      // Empaquetar variables ginecológicas en datos_adicionales JSONB
+      // Slot por especialidad (enum): gine empaqueta sus claves en
+      // datos_adicionales; emer/general guardan solo el núcleo.
+      final tipo = _tipoActual();
       final Map<String, dynamic> datosAdicionales = {};
-      if (_emptyToNull(_gCtrl.text) != null) datosAdicionales['g'] = _gCtrl.text.trim();
-      if (_emptyToNull(_pCtrl.text) != null) datosAdicionales['p'] = _pCtrl.text.trim();
-      if (_emptyToNull(_aCtrl.text) != null) datosAdicionales['a'] = _aCtrl.text.trim();
-      if (_emptyToNull(_cCtrl.text) != null) datosAdicionales['c'] = _cCtrl.text.trim();
-      if (_fpp != null) datosAdicionales['fpp'] = _fpp!.toIso8601String();
-      if (_emptyToNull(_urCtrl.text) != null) datosAdicionales['ur'] = _urCtrl.text.trim();
-      if (_emptyToNull(_auCtrl.text) != null) datosAdicionales['altura_uterina'] = _auCtrl.text.trim();
-      if (_emptyToNull(_fcfCtrl.text) != null) datosAdicionales['frecuencia_fetal'] = _fcfCtrl.text.trim();
+      if (tipo == EspecialidadTipo.ginecologia) {
+        datosAdicionales.addAll(packGineDatos(
+          g: _gCtrl.text,
+          p: _pCtrl.text,
+          a: _aCtrl.text,
+          c: _cCtrl.text,
+          fpp: _fpp,
+          ur: _urCtrl.text,
+          alturaUterina: _auCtrl.text,
+          frecuenciaFetal: _fcfCtrl.text,
+        ));
+      }
 
       final consulta = Consulta(
         id: widget.params.consultaOriginal?.id ??
@@ -307,10 +330,12 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
           citaOrigenId: widget.params.citaOrigen?.id,
         );
 
-        // Si es seguimiento y se solicitó agendar nueva cita automáticamente
+        // Si es seguimiento y se solicitó agendar nueva cita automáticamente.
+        // Emergencia no maneja citas: solo se guarda la fecha de seguimiento.
         if (_resultado == 'seguimiento' &&
             _crearCitaSeguimiento &&
-            _fechaSeguimiento != null) {
+            _fechaSeguimiento != null &&
+            _tipoConsulta != 'emergencia') {
           final nuevaCita = Appointment(
             id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
             patientId: widget.params.patient.id,
@@ -363,6 +388,18 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   Widget build(BuildContext context) {
     final especialidadesAsync = ref.watch(especialidadesProvider);
     final isEmergencia = _tipoConsulta == 'emergencia';
+    // Slot por FK vía enum: el esqueleto es único, cada tipo monta su sección.
+    final espLista = especialidadesAsync.valueOrNull ?? const [];
+    EspecialidadTipo tipoSel = EspecialidadTipo.general;
+    String? nombreEspSeleccionada;
+    for (final e in espLista) {
+      if (e.id == _selectedEspecialidadId) {
+        tipoSel = tipoDeEspecialidad(e);
+        nombreEspSeleccionada = e.nombre;
+        break;
+      }
+    }
+    final bloqueada = widget.params.bloquearEspecialidad;
 
     return Scaffold(
       appBar: AppBar(
@@ -443,9 +480,11 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                 }
                 return DropdownButtonFormField<String>(
                   initialValue: _selectedEspecialidadId,
-                  decoration: const InputDecoration(
-                    labelText: 'Especialidad Médica *',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: bloqueada
+                        ? 'Especialidad (fijada por el módulo) *'
+                        : 'Especialidad Médica *',
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                   items: especialidades
@@ -454,7 +493,27 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                             child: Text(e.nombre),
                           ))
                       .toList(),
-                  onChanged: (v) => setState(() => _selectedEspecialidadId = v),
+                  onChanged: bloqueada
+                      ? null
+                      : (v) => setState(() {
+                            _selectedEspecialidadId = v;
+                            // Al cambiar de especialidad, colapsar gine si ya no aplica
+                            // (los controllers se conservan pero no se guardan).
+                            final lista = ref
+                                    .read(especialidadesProvider)
+                                    .valueOrNull ??
+                                const [];
+                            var sigueGine = false;
+                            for (final e in lista) {
+                              if (e.id == v) {
+                                sigueGine =
+                                    tipoDeEspecialidad(e) ==
+                                        EspecialidadTipo.ginecologia;
+                                break;
+                              }
+                            }
+                            if (!sigueGine) _showGinecologia = false;
+                          }),
                   validator: (v) =>
                       v == null ? 'Selecciona una especialidad' : null,
                 );
@@ -630,132 +689,77 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               maxLines: 2,
             ),
 
-            // SECCIÓN 4: Variables Ginecológicas / Obstétricas (Acordeón)
+            // SECCIÓN 4: Slot por Especialidad (enum).
+            // El esqueleto es único; cada tipo monta su sección dedicada.
             const SizedBox(height: 12),
-            ExpansionTile(
-              initiallyExpanded: _showGinecologia,
-              onExpansionChanged: (expanded) =>
-                  setState(() => _showGinecologia = expanded),
-              leading: const Icon(Icons.pregnant_woman_rounded,
-                  color: AppTheme.primary),
-              title: const Text(
-                'Variables de Especialidad (Ginecología / Obstetricia)',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            if (tipoSel == EspecialidadTipo.ginecologia) ...[
+              ExpansionTile(
+                initiallyExpanded: _showGinecologia,
+                onExpansionChanged: (expanded) =>
+                    setState(() => _showGinecologia = expanded),
+                leading: const Icon(Icons.pregnant_woman_rounded,
+                    color: AppTheme.primary),
+                title: Text(
+                  'Variables de Ginecología / Obstetricia'
+                  '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
+                  style:
+                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                children: [
+                  GineExtraSection(
+                    gCtrl: _gCtrl,
+                    pCtrl: _pCtrl,
+                    aCtrl: _aCtrl,
+                    cCtrl: _cCtrl,
+                    urCtrl: _urCtrl,
+                    auCtrl: _auCtrl,
+                    fcfCtrl: _fcfCtrl,
+                    fpp: _fpp,
+                    onPickFpp: _pickFpp,
+                  ),
+                ],
               ),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: Column(
+            ] else if (tipoSel == EspecialidadTipo.emergencia) ...[
+              ExpansionTile(
+                initiallyExpanded: _showGinecologia,
+                onExpansionChanged: (expanded) =>
+                    setState(() => _showGinecologia = expanded),
+                leading: const Icon(Icons.emergency_rounded,
+                    color: AppTheme.error),
+                title: Text(
+                  'Variables de Emergencia'
+                  '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
+                  style:
+                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                children: const [
+                  EmergenciaExtraSection(),
+                ],
+              ),
+            ] else ...[
+              Card(
+                color: AppTheme.surfaceSecondary,
+                child: Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _gCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'G (Gestas)',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _pCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'P (Partos)',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _aCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'A (Abortos)',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _cCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'C (Cesáreas)',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: InkWell(
-                              onTap: _pickFpp,
-                              child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'FPP (Fecha Parto)',
-                                  border: OutlineInputBorder(),
-                                  isDense: true,
-                                ),
-                                child: Text(_fpp == null
-                                    ? 'Seleccionar…'
-                                    : '${_fpp!.day}/${_fpp!.month}/${_fpp!.year}'),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _urCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'UR',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _auCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Alt. Uterina (cm)',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _fcfCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Frec. Fetal',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
+                      const Icon(Icons.info_outline_rounded,
+                          size: 20, color: AppTheme.textSecondary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          nombreEspSeleccionada != null
+                              ? '"$nombreEspSeleccionada" usa el formato general. Cada especialidad ve solo sus propios campos por FK.'
+                              : 'Esta especialidad usa el formato general.',
+                          style: const TextStyle(
+                              fontSize: 12, color: AppTheme.textSecondary),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
 
             // SECCIÓN 5: Resultado Clínico (Alta / Seguimiento / Derivación)
             _sectionHeader('Resultado de la Atención', Icons.assignment_turned_in_rounded),
@@ -813,14 +817,21 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Agendar cita de control automáticamente',
-                            style: TextStyle(fontSize: 13)),
-                        subtitle: const Text(
-                            'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
-                            style: TextStyle(fontSize: 11)),
-                        value: _crearCitaSeguimiento,
-                        onChanged: (v) =>
-                            setState(() => _crearCitaSeguimiento = v ?? true),
+                        title: Text(
+                            isEmergencia
+                                ? 'Solo registrar fecha de control (sin cita)'
+                                : 'Agendar cita de control automáticamente',
+                            style: const TextStyle(fontSize: 13)),
+                        subtitle: Text(
+                            isEmergencia
+                                ? 'Emergencia no maneja citas en agenda.'
+                                : 'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
+                            style: const TextStyle(fontSize: 11)),
+                        value: isEmergencia ? false : _crearCitaSeguimiento,
+                        onChanged: isEmergencia
+                            ? null
+                            : (v) => setState(
+                                () => _crearCitaSeguimiento = v ?? true),
                       ),
                     ],
                   ),

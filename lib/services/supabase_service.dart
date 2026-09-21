@@ -131,6 +131,60 @@ class SupabaseService {
     return rows.map(Especialidad.fromJson).toList();
   }
 
+  Future<Especialidad> insertEspecialidad({
+    required String nombre,
+    bool esEmergencia = false,
+  }) async {
+    final clean = nombre.trim();
+    if (clean.isEmpty) throw Exception('El nombre de la especialidad es obligatorio');
+    AppLogger.log('SUPABASE_SERVICE.insertEspecialidad($clean)');
+    final rows = await _client
+        .from('especialidades')
+        .insert({'nombre': clean, 'es_emergencia': esEmergencia}).select();
+    if (rows.isEmpty) throw Exception('No se pudo crear la especialidad');
+    final created = Especialidad.fromJson(rows.first);
+    await logClinicalAction(
+      accion: 'CREAR_ESPECIALIDAD',
+      entidad: 'especialidades',
+      entidadId: created.id,
+      nuevo: created.toJson(),
+      descripcion: 'Nueva especialidad creada: ${created.nombre}',
+    );
+    return created;
+  }
+
+  Future<Especialidad> updateEspecialidad(Especialidad especialidad) async {
+    final clean = especialidad.nombre.trim();
+    if (clean.isEmpty) throw Exception('El nombre de la especialidad es obligatorio');
+    AppLogger.log('SUPABASE_SERVICE.updateEspecialidad(${especialidad.id})');
+    final rows = await _client
+        .from('especialidades')
+        .update({'nombre': clean, 'es_emergencia': especialidad.esEmergencia})
+        .eq('id', especialidad.id)
+        .select();
+    if (rows.isEmpty) throw Exception('No se pudo actualizar la especialidad');
+    final updated = Especialidad.fromJson(rows.first);
+    await logClinicalAction(
+      accion: 'ACTUALIZAR_ESPECIALIDAD',
+      entidad: 'especialidades',
+      entidadId: updated.id,
+      nuevo: updated.toJson(),
+      descripcion: 'Especialidad actualizada: ${updated.nombre}',
+    );
+    return updated;
+  }
+
+  Future<void> deleteEspecialidad(String especialidadId) async {
+    AppLogger.log('SUPABASE_SERVICE.deleteEspecialidad($especialidadId)');
+    await _client.from('especialidades').delete().eq('id', especialidadId);
+    await logClinicalAction(
+      accion: 'ELIMINAR_ESPECIALIDAD',
+      entidad: 'especialidades',
+      entidadId: especialidadId,
+      descripcion: 'Especialidad eliminada id: $especialidadId',
+    );
+  }
+
   // ─────────────────────────────────────────
   // CITAS
   // ─────────────────────────────────────────
@@ -210,6 +264,19 @@ class SupabaseService {
         .from('consultas')
         .select()
         .eq('paciente_id', patientId)
+        .order('fecha_consulta', ascending: false);
+    return rows.map(Consulta.fromJson).toList();
+  }
+
+  /// Consultas de una especialidad (FK especialidad_id).
+  /// Usado por los módulos por especialidad para que cada apartado
+  /// solo vea sus pacientes/citas/consultas.
+  Future<List<Consulta>> getConsultasByEspecialidad(String especialidadId) async {
+    AppLogger.log('SUPABASE_SERVICE.getConsultasByEspecialidad($especialidadId)');
+    final rows = await _client
+        .from('consultas')
+        .select()
+        .eq('especialidad_id', especialidadId)
         .order('fecha_consulta', ascending: false);
     return rows.map(Consulta.fromJson).toList();
   }

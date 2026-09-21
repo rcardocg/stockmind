@@ -9,7 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/enums.dart';
+import '../../models/especialidad_tipo.dart';
 import '../../navigation/route_names.dart';
+import '../../providers/appointment_provider.dart';
+import '../../providers/consulta_provider.dart';
+import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
 import '../../widgets/custom_app_bar.dart';
 import '../../widgets/patient_card.dart';
@@ -24,7 +28,9 @@ class PatientsListScreen extends ConsumerStatefulWidget {
   /// PURPOSE: Directorio de pacientes registrados
   /// ROLE: CLINIC
   /// ─────────────────────────────────────
-  const PatientsListScreen({super.key});
+  final ClinicScope scopeInicial;
+
+  const PatientsListScreen({super.key, this.scopeInicial = ClinicScope.todas});
 
   @override
   ConsumerState<PatientsListScreen> createState() => _PatientsListScreenState();
@@ -42,10 +48,25 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
   @override
   Widget build(BuildContext context) {
     final patientsAsync = ref.watch(patientsProvider);
+    final citasAsync = ref.watch(appointmentsProvider);
+    final espLista =
+        ref.watch(especialidadesProvider).valueOrNull ?? const [];
+    final scope = widget.scopeInicial != ClinicScope.todas
+        ? widget.scopeInicial
+        : ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
+    final scopeId = scopeEspecialidadId(espLista, scope);
+    final consultasScopeAsync = scopeId == null
+        ? null
+        : ref.watch(consultasPorEspecialidadProvider(scopeId));
+    final titulo = switch (scope) {
+      ClinicScope.ginecologia => 'Pacientes Ginecología',
+      ClinicScope.emergencia => 'Pacientes Emergencia',
+      ClinicScope.todas => 'Directorio de Pacientes',
+    };
 
     return Scaffold(
-      appBar: const CustomAppBar(
-        title: 'Directorio de Pacientes',
+      appBar: CustomAppBar(
+        title: titulo,
         role: UserRole.CLINIC,
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -65,7 +86,23 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
           ),
         ),
         data: (patients) {
-          final filtered = patients
+          // Scope por FK: solo pacientes con citas o consultas en el área.
+          final citasIds = <String>{};
+          for (final c
+              in citasAsync.valueOrNull ?? const []) {
+            if (scopeId == null || c.especialidadId == scopeId) {
+              citasIds.add(c.patientId);
+            }
+          }
+          final consultasIds = <String>{};
+          for (final c in consultasScopeAsync?.valueOrNull ?? const []) {
+            consultasIds.add(c.pacienteId);
+          }
+          final enScope = {...citasIds, ...consultasIds};
+          final scoped = scopeId == null
+              ? patients
+              : patients.where((p) => enScope.contains(p.id)).toList();
+          final filtered = scoped
               .where((p) =>
                   _query.isEmpty ||
                   p.nombre.toLowerCase().contains(_query.toLowerCase()) ||
@@ -103,7 +140,12 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
                               onTap: () => Navigator.pushNamed(
                                 context,
                                 RouteNames.PATIENT_DETAIL,
-                                arguments: patient,
+                                arguments: scope == ClinicScope.todas
+                                    ? patient
+                                    : {
+                                        'patient': patient,
+                                        'scope': scope.key,
+                                      },
                               ),
                             );
                           },

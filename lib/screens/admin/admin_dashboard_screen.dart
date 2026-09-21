@@ -105,6 +105,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       const Divider(),
                       ListTile(
+                        leading: const Icon(Icons.medical_information_rounded, color: AppTheme.primary),
+                        title: const Text('Gestión de Especialidades'),
+                        subtitle: const Text('Crear y administrar especialidades del hospital'),
+                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                        onTap: () => Navigator.pushNamed(context, RouteNames.ESPECIALIDADES_MANAGEMENT),
+                      ),
+                      const Divider(),
+                      ListTile(
                         leading: const Icon(Icons.warehouse_rounded, color: AppTheme.primary),
                         title: const Text('Vista Almacén (Acceso Admin)'),
                         subtitle: const Text('Supervisar módulo de inventario'),

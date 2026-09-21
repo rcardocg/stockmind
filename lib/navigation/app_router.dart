@@ -7,9 +7,11 @@
 
 import 'package:flutter/material.dart';
 import '../models/enums.dart';
+import '../models/especialidad_tipo.dart';
 import '../models/patient_model.dart';
 import '../screens/admin/admin_dashboard_screen.dart';
 import '../screens/admin/clinics_management_screen.dart';
+import '../screens/admin/especialidades_management_screen.dart';
 import '../screens/admin/users_management_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
@@ -58,19 +60,42 @@ class AppRouter {
         RouteNames.LOTS: (context) => const LotsScreen(),
         RouteNames.SHELVES: (context) => const ShelvesScreen(),
 
-        // Clinic
-        RouteNames.CLINIC_HOME: (context) => const ClinicHomeScreen(),
-        RouteNames.PATIENTS_LIST: (context) => const PatientsListScreen(),
-        RouteNames.ADD_PATIENT: (context) => const AddPatientScreen(),
-        RouteNames.APPOINTMENTS: (context) => const AppointmentsScreen(),
-        RouteNames.EMERGENCY: (context) => const EmergencyScreen(),
-        RouteNames.PATIENT_DETAIL: (context) => PatientDetailScreen(
-              patient: ModalRoute.of(context)!.settings.arguments as Patient,
+        // Clinic (con scope temporal por especialidad vía arguments)
+        RouteNames.CLINIC_HOME: (context) => ClinicHomeScreen(
+              scopeInicial: ClinicScope.fromArg(
+                  ModalRoute.of(context)?.settings.arguments),
             ),
+        RouteNames.PATIENTS_LIST: (context) => PatientsListScreen(
+              scopeInicial: ClinicScope.fromArg(
+                  ModalRoute.of(context)?.settings.arguments),
+            ),
+        RouteNames.ADD_PATIENT: (context) => const AddPatientScreen(),
+        RouteNames.APPOINTMENTS: (context) => AppointmentsScreen(
+              scopeInicial: ClinicScope.fromArg(
+                  ModalRoute.of(context)?.settings.arguments),
+            ),
+        RouteNames.EMERGENCY: (context) => EmergencyScreen(
+              scopeInicial: ClinicScope.fromArg(
+                  ModalRoute.of(context)?.settings.arguments),
+            ),
+        RouteNames.PATIENT_DETAIL: (context) {
+          final args = ModalRoute.of(context)!.settings.arguments;
+          if (args is Map && args['patient'] is Patient) {
+            return PatientDetailScreen(
+              patient: args['patient'] as Patient,
+              scopeInicial: ClinicScope.fromArg(args),
+            );
+          }
+          return PatientDetailScreen(
+            patient: args as Patient,
+          );
+        },
 
         // Admin
         RouteNames.ADMIN_DASHBOARD: (context) => const AdminDashboardScreen(),
         RouteNames.USERS_MANAGEMENT: (context) => const UsersManagementScreen(),
         RouteNames.CLINICS_MANAGEMENT: (context) => const ClinicsManagementScreen(),
+        RouteNames.ESPECIALIDADES_MANAGEMENT: (context) =>
+            const EspecialidadesManagementScreen(),
       };
 }

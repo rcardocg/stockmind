@@ -25,6 +25,11 @@ class ConsultaRepository {
     return await _supabaseService.getConsultas(patientId);
   }
 
+  Future<List<Consulta>> getConsultasByEspecialidad(String especialidadId) async {
+    debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.getConsultasByEspecialidad($especialidadId)');
+    return await _supabaseService.getConsultasByEspecialidad(especialidadId);
+  }
+
   Future<Consulta> addConsulta(Consulta consulta, {String? citaOrigenId}) async {
     debugPrint('[STOCKMIND] [CONSULTA_REPOSITORY] Repository.addConsulta(${consulta.pacienteId}, citaOrigenId: $citaOrigenId)');
     return await _supabaseService.insertConsulta(consulta, citaOrigenId: citaOrigenId);

@@ -35,4 +35,5 @@ class RouteNames {
   static const String ADMIN_DASHBOARD = '/admin/dashboard';
   static const String USERS_MANAGEMENT = '/admin/users';
   static const String CLINICS_MANAGEMENT = '/admin/clinics';
+  static const String ESPECIALIDADES_MANAGEMENT = '/admin/especialidades';
 }

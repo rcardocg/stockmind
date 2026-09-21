@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
 import '../../models/enums.dart';
+import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/appointment_provider.dart';
@@ -25,7 +26,10 @@ import 'consulta_form_screen.dart';
 // ╚════════════════════════╝
 
 class ClinicHomeScreen extends ConsumerStatefulWidget {
-  const ClinicHomeScreen({super.key});
+  /// Scope temporal del módulo (login DEV). `todas` = sin filtro.
+  final ClinicScope scopeInicial;
+
+  const ClinicHomeScreen({super.key, this.scopeInicial = ClinicScope.todas});
 
   @override
   ConsumerState<ClinicHomeScreen> createState() => _ClinicHomeScreenState();
@@ -41,7 +45,8 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  Future<void> _iniciarTriajeModal(Appointment cita, Patient paciente) async {
+  Future<void> _iniciarTriajeModal(
+      Appointment cita, Patient paciente, ClinicScope scope) async {
     final paCtrl = TextEditingController();
     final fcCtrl = TextEditingController();
     final tempCtrl = TextEditingController();
@@ -167,6 +172,7 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
           _abrirConsulta(
             cita: cita,
             paciente: paciente,
+            scope: scope,
             pa: paCtrl.text,
             fc: int.tryParse(fcCtrl.text),
             temp: double.tryParse(tempCtrl.text),
@@ -182,6 +188,7 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
   void _abrirConsulta({
     required Appointment cita,
     required Patient paciente,
+    required ClinicScope scope,
     String? pa,
     int? fc,
     double? temp,
@@ -189,7 +196,6 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
     double? alt,
     String? queja,
   }) {
-    // Marcamos la cita como 'en_atencion' si aún estaba pendiente o en triaje
     if (cita.estado != 'en_atencion') {
       ref.read(appointmentsProvider.notifier).cambiarEstado(
             cita.id,
@@ -207,6 +213,8 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
             citaOrigen: cita,
             isEmergencia: false,
             especialidadIdInicial: cita.especialidadId,
+            // En módulo con scope, la FK queda fijada al área.
+            bloquearEspecialidad: scope != ClinicScope.todas,
             presionArterialInicial: pa,
             frecuenciaCardiacaInicial: fc,
             temperaturaInicial: temp,
@@ -218,6 +226,21 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
       ),
     );
   }
+
+  /// Scope efectivo: constructor o argumentos de ruta (login temporal).
+  ClinicScope _scopeDe(BuildContext context) {
+    if (widget.scopeInicial != ClinicScope.todas) return widget.scopeInicial;
+    return ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
+  }
+
+  void _irConScope(String ruta, ClinicScope scope) {
+    Navigator.pushNamed(
+      context,
+      ruta,
+      arguments: scope == ClinicScope.todas ? null : {'scope': scope.key},
+    );
+  }
+
 
   Widget _metricCard({
     required String title,
@@ -266,10 +289,20 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
     final citasAsync = ref.watch(appointmentsProvider);
     final patientsAsync = ref.watch(patientsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
+    final scope = _scopeDe(context);
+    final espLista = especialidadesAsync.valueOrNull ?? const [];
+    final scopeId = scopeEspecialidadId(espLista, scope);
+    final titulo = switch (scope) {
+      ClinicScope.ginecologia => 'Módulo Clínico Ginecología',
+      ClinicScope.emergencia => 'Módulo Clínico Emergencia',
+      ClinicScope.todas => 'Módulo Clínico',
+    };
+    // Emergencia no maneja citas: atención por ingreso directo.
+    final sinCitas = scope == ClinicScope.emergencia;
 
     return Scaffold(
-      appBar: const CustomAppBar(
-        title: 'Módulo Clínico',
+      appBar: CustomAppBar(
+        title: titulo,
         role: UserRole.CLINIC,
       ),
       body: RefreshIndicator(
@@ -280,46 +313,137 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16.0),
           children: [
-            // Botones de acción rápida en fila destacada
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.error,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () =>
-                        Navigator.pushNamed(context, RouteNames.EMERGENCY),
-                    icon: const Icon(Icons.emergency_rounded, size: 20),
-                    label: const Text('Ingreso Emergencia',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+            // Botones de acción rápida. Emergencia no tiene citas:
+            // solo ingreso directo.
+            if (sinCitas) ...[
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.error,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  minimumSize: const Size(double.infinity, 0),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                onPressed: () => _irConScope(RouteNames.EMERGENCY, scope),
+                icon: const Icon(Icons.emergency_rounded, size: 20),
+                label: const Text('Ingreso Emergencia',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ] else ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.error,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: () => _irConScope(RouteNames.EMERGENCY, scope),
+                      icon: const Icon(Icons.emergency_rounded, size: 20),
+                      label: const Text('Ingreso Emergencia',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
-                    onPressed: () =>
-                        Navigator.pushNamed(context, RouteNames.APPOINTMENTS),
-                    icon: const Icon(Icons.calendar_month_rounded, size: 20),
-                    label: const Text('Agenda de Citas',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: () =>
+                          _irConScope(RouteNames.APPOINTMENTS, scope),
+                      icon: const Icon(Icons.calendar_month_rounded, size: 20),
+                      label: const Text('Agenda de Citas',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
 
-            // Métricas de atención de hoy
-            citasAsync.when(
+            // Banner del módulo con scope (temporal): indica el área filtrada
+            // por FK y permite salir al módulo general.
+            if (scope != ClinicScope.todas) ...[
+              Card(
+                color: scope == ClinicScope.emergencia
+                    ? AppTheme.errorSoft
+                    : AppTheme.primarySoft,
+                child: Padding(
+                  padding: const EdgeInsets.all(12.0),
+                  child: Row(
+                    children: [
+                      Icon(
+                        scope == ClinicScope.emergencia
+                            ? Icons.emergency_rounded
+                            : Icons.pregnant_woman_rounded,
+                        color: scope == ClinicScope.emergencia
+                            ? AppTheme.error
+                            : AppTheme.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              titulo,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            Text(
+                              scopeId == null
+                                  ? 'Resolviendo especialidad…'
+                                  : sinCitas
+                                      ? 'Atención por ingreso directo, sin citas. Solo pacientes y consultas de esta área.'
+                                      : 'Filtrado por especialidad. Solo pacientes, citas y consultas de esta área.',
+                              style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          RouteNames.CLINIC_HOME,
+                          (r) => false,
+                        ),
+                        child: const Text('Ver todo'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            const SizedBox(height: 12),
+
+            // Métricas y sala de espera (solo módulos con citas).
+            // Emergencia atiende por ingreso directo: se omite la agenda.
+            if (sinCitas) ...[
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24.0),
+                  child: Center(
+                    child: Text(
+                      'Emergencia no maneja citas.\nUsa "Ingreso Emergencia" para el triaje y la atención directa.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppTheme.textSecondary),
+                    ),
+                  ),
+                ),
+              ),
+            ] else ...[
+              citasAsync.when(
               loading: () => const LinearProgressIndicator(),
               error: (e, _) => const SizedBox.shrink(),
               data: (citas) {
-                final citasHoy =
-                    citas.where((c) => _isSameDay(c.fechaCita, _today())).toList();
+                final citasScope = scopeId == null
+                    ? citas
+                    : citas.where((c) => c.especialidadId == scopeId).toList();
+                final citasHoy = citasScope
+                    .where((c) => _isSameDay(c.fechaCita, _today()))
+                    .toList();
                 final pendientes =
                     citasHoy.where((c) => c.estado == 'pendiente').length;
                 final enTriaje =
@@ -375,8 +499,8 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                               fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                         TextButton(
-                          onPressed: () => Navigator.pushNamed(
-                              context, RouteNames.APPOINTMENTS),
+                          onPressed: () =>
+                              _irConScope(RouteNames.APPOINTMENTS, scope),
                           child: const Text('Ver calendario'),
                         ),
                       ],
@@ -416,12 +540,14 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                                     espMap[cita.especialidadId],
                                 onRegistrarTriaje: paciente == null
                                     ? null
-                                    : () => _iniciarTriajeModal(cita, paciente),
+                                    : () => _iniciarTriajeModal(
+                                        cita, paciente, scope),
                                 onIniciarConsulta: paciente == null
                                     ? null
                                     : () => _abrirConsulta(
                                           cita: cita,
                                           paciente: paciente,
+                                          scope: scope,
                                         ),
                               );
                             }).toList(),
@@ -432,6 +558,7 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                 );
               },
             ),
+            ],
 
             const SizedBox(height: 20),
             const Divider(),
@@ -447,8 +574,7 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
               title: const Text('Directorio de Pacientes'),
               subtitle: const Text('Expedientes, historiales y antecedentes'),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-              onTap: () =>
-                  Navigator.pushNamed(context, RouteNames.PATIENTS_LIST),
+              onTap: () => _irConScope(RouteNames.PATIENTS_LIST, scope),
             ),
             const Divider(),
             ListTile(

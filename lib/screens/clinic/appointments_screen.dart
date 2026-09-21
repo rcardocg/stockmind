@@ -13,6 +13,7 @@ import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
 import '../../models/enums.dart';
 import '../../models/especialidad_model.dart';
+import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../providers/appointment_provider.dart';
 import '../../providers/especialidad_provider.dart';
@@ -27,7 +28,9 @@ import 'consulta_form_screen.dart';
 // ╚════════════════════════╝
 
 class AppointmentsScreen extends ConsumerStatefulWidget {
-  const AppointmentsScreen({super.key});
+  final ClinicScope scopeInicial;
+
+  const AppointmentsScreen({super.key, this.scopeInicial = ClinicScope.todas});
 
   @override
   ConsumerState<AppointmentsScreen> createState() => _AppointmentsScreenState();
@@ -61,7 +64,24 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           DateTime day, Map<DateTime, List<Appointment>> events) =>
       events[_normalize(day)] ?? const [];
 
+  ClinicScope _scope() {
+    if (widget.scopeInicial != ClinicScope.todas) return widget.scopeInicial;
+    return ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
+  }
+
   Future<void> _showNuevaCita() async {
+    final scope = _scope();
+    // Emergencia no maneja citas: toda atención es por ingreso directo.
+    if (scope == ClinicScope.emergencia) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text(
+                  'Emergencia no maneja citas. Usa "Ingreso Emergencia".')),
+        );
+      }
+      return;
+    }
     final patients = ref.read(patientsProvider).valueOrNull ?? const <Patient>[];
     final especialidades =
         ref.read(especialidadesProvider).valueOrNull ?? const <Especialidad>[];
@@ -82,7 +102,15 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     }
 
     Patient? selectedPatient = patients.first;
-    Especialidad? selectedEspecialidad = especialidades.first;
+    // Con scope, la FK queda fijada al área (no se puede agendar fuera).
+    final scopeEspId = scopeEspecialidadId(especialidades, scope);
+    Especialidad? selectedEspecialidad = scopeEspId == null
+        ? especialidades.first
+        : especialidades.firstWhere(
+            (e) => e.id == scopeEspId,
+            orElse: () => especialidades.first,
+          );
+    final bloqueada = scope != ClinicScope.todas && scopeEspId != null;
     DateTime fecha = _selectedDay;
     TimeOfDay hora = const TimeOfDay(hour: 9, minute: 0);
     final motivoCtrl = TextEditingController();
@@ -140,16 +168,20 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<Especialidad>(
                         initialValue: selectedEspecialidad,
-                        decoration: const InputDecoration(
-                            labelText: 'Especialidad *',
-                            border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                            labelText: bloqueada
+                                ? 'Especialidad (fijada por el módulo) *'
+                                : 'Especialidad *',
+                            border: const OutlineInputBorder(),
                             isDense: true),
                         items: especialidades
                             .map((e) => DropdownMenuItem(
                                 value: e, child: Text(e.nombre)))
                             .toList(),
-                        onChanged: (v) =>
-                            setDialogState(() => selectedEspecialidad = v!),
+                        onChanged: bloqueada
+                            ? null
+                            : (v) => setDialogState(
+                                () => selectedEspecialidad = v!),
                         validator: (v) =>
                             v == null ? 'Selecciona una especialidad' : null,
                       ),
@@ -412,6 +444,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           );
     }
 
+    final scope = _scope();
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -421,6 +454,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
             citaOrigen: cita,
             isEmergencia: false,
             especialidadIdInicial: cita.especialidadId,
+            bloquearEspecialidad: scope != ClinicScope.todas,
             presionArterialInicial: pa,
             frecuenciaCardiacaInicial: fc,
             temperaturaInicial: temp,
@@ -438,18 +472,40 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     final citasAsync = ref.watch(appointmentsProvider);
     final patientsAsync = ref.watch(patientsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
+    final scope = _scope();
+    final espLista =
+        especialidadesAsync.valueOrNull ?? const <Especialidad>[];
+    final scopeId = scopeEspecialidadId(espLista, scope);
+    final titulo = switch (scope) {
+      ClinicScope.ginecologia => 'Agenda Ginecología',
+      ClinicScope.emergencia => 'Agenda Emergencia',
+      ClinicScope.todas => 'Agenda de Citas',
+    };
 
     return Scaffold(
-      appBar: const CustomAppBar(
-        title: 'Agenda de Citas',
+      appBar: CustomAppBar(
+        title: titulo,
         role: UserRole.CLINIC,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.event_available_rounded),
-        label: const Text('Nueva Cita'),
-        onPressed: _isSaving ? null : _showNuevaCita,
-      ),
-      body: citasAsync.when(
+      floatingActionButton: scope == ClinicScope.emergencia
+          ? null
+          : FloatingActionButton.extended(
+              icon: const Icon(Icons.event_available_rounded),
+              label: const Text('Nueva Cita'),
+              onPressed: _isSaving ? null : _showNuevaCita,
+            ),
+      body: scope == ClinicScope.emergencia
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Emergencia no maneja citas.\nLa atención es por ingreso directo y triaje.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppTheme.textSecondary),
+                ),
+              ),
+            )
+          : citasAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(
           child: Padding(
@@ -459,7 +515,10 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           ),
         ),
         data: (citas) {
-          final events = _eventsByDay(citas);
+          final citasScope = scopeId == null
+              ? citas
+              : citas.where((c) => c.especialidadId == scopeId).toList();
+          final events = _eventsByDay(citasScope);
           final dayEvents = _forDay(_selectedDay, events);
           final patientsById = {
             for (final p in patientsAsync.valueOrNull ?? const <Patient>[])
