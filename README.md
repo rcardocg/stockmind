@@ -4,22 +4,37 @@ Sistema modular en Flutter para la gestión integral de inventario farmacéutico
 
 ---
 
-## 📜 Reglas de Desarrollo para AI y Desarrolladores
+## Índice
+
+1. [Reglas de Desarrollo para AI y Desarrolladores](#1-reglas-de-desarrollo-para-ai-y-desarrolladores)
+2. [Arquitectura](#2-arquitectura)
+3. [Sistema Único de Temas y Estilos](#3-sistema-único-de-temas-y-estilos)
+4. [Paleta de Colores Oficial](#4-paleta-de-colores-oficial)
+5. [Estructura de Carpetas](#5-estructura-de-carpetas)
+6. [Roles y Permisos](#6-roles-y-permisos)
+7. [Status Actual (Fase 1)](#7-status-actual-fase-1)
+8. [Cómo Ejecutar (Supabase Cloud)](#8-cómo-ejecutar-supabase-cloud)
+9. [Sobre el esquema de base de datos](#9-sobre-el-esquema-de-base-de-datos)
+10. [Próximos Pasos (Fase 2)](#10-próximos-pasos-fase-2)
+
+---
+
+## 1. Reglas de Desarrollo para AI y Desarrolladores
 
 > [!IMPORTANT]
 > **Antes de realizar cualquier cambio en el código**, consulta el archivo de directrices obligatorias:
-> 👉 **[rules.md](file:///home/rcardocg/Documentos/stockmind/rules.md)**
+> **[rules.md](rules.md)**
 >
 > **Puntos clave de `rules.md`:**
 > - **Sin terminal:** Terminal y comandos de consola estrictamente deshabilitados para el asistente.
 > - **Sin lógica de negocio inventada:** La IA solo define contratos, interfaces, modelos, placeholders y componentes visuales.
 > - **Sin datos sintéticos:** Prohibido hardcodear mock data. Usar listas vacías (`[]`) y modelos vacíos/null con logs.
-> - **Estilos unificados:** Todo el estilo, tema y colores residen **única y exclusivamente** en [`lib/config/theme.dart`]
+> - **Estilos unificados:** Todo el estilo, tema y colores residen **única y exclusivamente** en [`lib/config/theme.dart`](lib/config/theme.dart)
 > - **Sin dependencias externas no autorizadas:** No tocar `pubspec.yaml`.
 
 ---
 
-## 🏛 Arquitectura
+## 2. Arquitectura
 
 - **Clean Architecture** con estricta separación de responsabilidades:
   - **Models** → **Repositories** → **Services** → **UI (Screens & Widgets)**
@@ -29,19 +44,88 @@ Sistema modular en Flutter para la gestión integral de inventario farmacéutico
 
 ---
 
-## 🎨 Sistema Único de Temas y Estilos
+## 3. Sistema Único de Temas y Estilos
 
 Toda la definición estética y visual de la aplicación se encuentra centralizada en:
-📁 **[`lib/config/theme.dart`](file:///home/rcardocg/Documentos/stockmind/lib/config/theme.dart)**
+**[`lib/config/theme.dart`](lib/config/theme.dart)**
 
 Incluye:
-- **Paleta de Colores Oficial:** `primary` (azul corporativo), `secondary` (verde azulado clínico), `warning` (rojo stock crítico/error), `success` (verde operaciones exitosas), `pending` (ámbar citas pendientes).
-- **Componentes Estilizados:** `InputDecorationTheme`, `CardTheme`, `AppBarTheme`, `ElevatedButtonTheme`, `OutlinedButtonTheme` y `TextButtonTheme`.
+
+- **Paleta de Colores Oficial:** ver [Paleta de Colores Oficial](#4-paleta-de-colores-oficial).
+- **Componentes Estilizados:** `InputDecorationTheme`, `CardTheme`, `AppBarTheme`, `ElevatedButtonTheme`, `FilledButtonTheme`, `OutlinedButtonTheme`, `TextButtonTheme`, `DialogTheme`, `BottomNavigationBarTheme`, `TabBarTheme`, `SnackBarTheme`.
 - **Regla:** Queda prohibido crear archivos duplicados de tema (como el anterior `core/theme/app_theme.dart`).
+- Fuente única de verdad: clase `AppTheme` con método `lightTheme()` (Material 3).
 
 ---
 
-## 📁 Estructura de Carpetas
+## 4. Paleta de Colores Oficial
+
+Fuente: [`lib/config/theme.dart`](lib/config/theme.dart) (`class AppTheme`).
+
+### 4.1 Colores de marca
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Azul StockMind | `primary` | `#2563EB` | Acciones principales, botones, elementos seleccionados e interactivos |
+| Cian StockMind | `secondary` | `#06CFE8` | Acentos, estados activos secundarios, elementos tecnológicos y gradientes |
+| Morado StockMind | `brandPurple` | `#9B4DE8` | Identidad / inteligencia asistida (IA). Acento, no dominante |
+
+### 4.2 Estados
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Éxito | `success` | `#22C55E` | Estado satisfactorio / completado |
+| Advertencia | `warning` | `#F59E0B` | Advertencia general |
+| Error | `error` | `#F45B69` | Error, riesgo o acción destructiva |
+| Pendiente | `pending` | `#F59E0B` | Citas pendientes / agenda |
+| Información | `info` | `#06CFE8` | Mensajes informativos (derivado de paleta principal) |
+
+### 4.3 Superficies y fondos
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Fondo principal | `background` | `#F7F9FC` | Fondo de `Scaffold` (blanco frío / gris muy claro) |
+| Superficie | `surface` | `#FFFFFF` | Tarjetas, modales, AppBar y barras |
+| Superficie secundaria | `surfaceSecondary` | `#F1F5F9` | Elementos secundarios |
+
+### 4.4 Bordes y divisores
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Borde sutil | `borderSubtle` | `#E2E8F0` | Bordes de tarjetas y separadores |
+| Borde de input | `borderInput` | `#CBD5E1` | Campos de texto en reposo |
+
+### 4.5 Texto
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Texto principal | `textPrimary` | `#172033` | Texto de alto contraste |
+| Texto secundario | `textSecondary` | `#64748B` | Subtítulos |
+| Texto atenuado | `textMuted` | `#94A3B8` | Placeholders |
+| Etiqueta | `textLabel` | `#334155` | Etiquetas de formularios |
+
+### 4.6 Tintas suaves (fondos de estado)
+
+| Nombre | Variable | HEX | Uso |
+|--------|----------|-----|-----|
+| Azul suave | `primarySoft` | `#E8F0FE` | Fondos de acento azul |
+| Cian suave | `secondarySoft` | `#E4F9FD` | Fondos de acento cian |
+| Morado suave | `purpleSoft` | `#F2E9FC` | Fondos de acento morado |
+| Verde suave | `successSoft` | `#E6F8EE` | Fondos de estado exitoso |
+| Ámbar suave | `warningSoft` | `#FDF1DC` | Fondos de advertencia |
+| Rojo suave | `errorSoft` | `#FCE7EB` | Fondos de error (`errorContainer` en `ColorScheme`) |
+
+### 4.7 Gradientes
+
+| Nombre | Variable | Colores | Uso |
+|--------|----------|---------|-----|
+| Gradiente principal | `primaryGradient` | `#2563EB` → `#06CFE8` | Gradiente característico StockMind (azul a cian) |
+| Gradiente de marca / IA | `brandGradient` | `#2563EB` → `#9B4DE8` | Identidad / IA (azul a morado) |
+| Fondo de autenticación | `authBackgroundGradient` | `#EAF1FE` → `#E6FAFD` | Fondo tenue para pantallas de login/registro |
+
+---
+
+## 5. Estructura de Carpetas
 
 ```text
 lib/
@@ -125,7 +209,7 @@ lib/
 
 ---
 
-## 👥 Roles y Permisos
+## 6. Roles y Permisos
 
 El sistema contempla 3 perfiles principales:
 
@@ -147,13 +231,14 @@ El sistema contempla 3 perfiles principales:
 
 ---
 
-## 📊 Status Actual (Fase 1)
+## 7. Status Actual (Fase 1)
 
-### ✅ Completado:
+### Completado (base):
+
 - Estructura base modular y carpetas según Clean Architecture.
-- Sistema de estilos y colores consolidado en un único archivo [`lib/config/theme.dart`](file:///home/rcardocg/Documentos/stockmind/lib/config/theme.dart).
+- Sistema de estilos y colores consolidado en un único archivo [`lib/config/theme.dart`](lib/config/theme.dart).
 - Eliminación de temas duplicados en `lib/core/theme/`.
-- Creación de [`rules.md`](file:///home/rcardocg/Documentos/stockmind/rules.md) con directrices para IA.
+- Creación de [`rules.md`](rules.md) con directrices para IA.
 - Modelos de dominio (`User`, `Medicine`, `Patient`, `Appointment`, `Consulta`, `Enums`) con aserciones y validaciones.
 - Servicios de autenticación y base de datos (`SupabaseAuthService`, `SupabaseService`) conectados a Supabase cloud.
 - Capa de repositorios (`AuthRepository`, `PatientRepository`, `AppointmentRepository`, `ConsultaRepository`, `MedicineRepository` placeholder).
@@ -162,7 +247,8 @@ El sistema contempla 3 perfiles principales:
 - Sistema de rutas centralizado y guardia de navegación (`AuthGuard`).
 - Documentación de cabecera estándar en cada archivo `.dart`.
 
-### ✅ Completado (Fase 1 - Conexión a Supabase + Módulo Clínico):
+### Completado (Fase 1 - Conexión a Supabase + Módulo Clínico):
+
 - Conexión real a **Supabase cloud** (`.env` con `SUPABASE_URL` + `SUPABASE_ANON_KEY` vía `AppEnv`; `Supabase.initialize` con `publishableKey`).
 - `SupabaseService` con el esquema clínico: `pacientes`, `citas` y `consultas` (+ DELETE).
 - Modelos para todo el esquema clínico: `Patient`, `Appointment`, `Consulta`, `ContactoEmergencia`, `ConsultaSintoma`, `ArchivoConsulta`.
@@ -173,14 +259,15 @@ El sistema contempla 3 perfiles principales:
 - **Agenda de citas** con calendario (`table_calendar`): marcadores por día, lista del día y alta con paciente/hora/motivo.
 - Login/signup con Supabase Auth sin cambios; eliminación del stack local de migraciones/seed (`supabase/`).
 
-### ❌ Pendiente (Fase 2):
+### Pendiente (Fase 2):
+
 - Servicios de `contactos_emergencia`, `consulta_sintomas` y `archivos_consulta` (+ pestaña de contacto de emergencia en el expediente).
 - Módulos **warehouse** y **admin** (se completan junto a `audit_logs` y los datos de sensores).
 - Integrar AuthGuard con GoRouter (redirect por rol) y pruebas automatizadas.
 
 ---
 
-## 🚀 Cómo Ejecutar (Supabase Cloud)
+## 8. Cómo Ejecutar (Supabase Cloud)
 
 > Requisitos: tener un proyecto en **Supabase cloud** con el esquema clínico creado (tablas `pacientes`, `citas`, `consultas`, etc.) y un usuario con rol `CLINIC` en `profiles`.
 
@@ -195,15 +282,15 @@ flutter run
 
 Las tablas y los datos de prueba se administran desde el **SQL Editor / Table Editor** del proyecto cloud. No hay migraciones ni seed locales.
 
-## ☁️ Sobre el esquema de base de datos
+## 9. Sobre el esquema de base de datos
 
 El esquema se define **directamente en el proyecto cloud** (no hay migraciones locales). El perfil **CLINIC** solo lee/modifica las tablas clínicas (`pacientes`, `contactos_emergencia`, `consultas`, `consulta_sintomas`, `archivos_consulta`, `citas`). La auditoría de cambios se registra en `audit_logs` y los módulos de warehouse/admin (junto con los datos de sensores) se completan en una fase posterior.
 
-Detalles de pruebas y cambios pendientes: ver 📄 **[`FASE1.md`](file:///home/rcardocg/Documentos/stockmind/FASE1.md)**
+Detalles de pruebas y cambios pendientes: ver **[`FASE1.md`](FASE1.md)**
 
 ---
 
-## 🧭 Próximos Pasos (Fase 2)
+## 10. Próximos Pasos (Fase 2)
 
 1. **Servicios de contactos, síntomas y archivos** de consulta (+ pestaña de contacto de emergencia en el expediente).
 2. **Módulos warehouse y admin** con `audit_logs` e información de sensores.
