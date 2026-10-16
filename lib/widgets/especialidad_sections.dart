@@ -107,9 +107,11 @@ class GineExtraSection extends StatelessWidget {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    child: Text(fpp == null
-                        ? 'Seleccionar…'
-                        : '${fpp!.day}/${fpp!.month}/${fpp!.year}'),
+                    child: Text(
+                      fpp == null
+                          ? 'Seleccionar…'
+                          : '${fpp!.day}/${fpp!.month}/${fpp!.year}',
+                    ),
                   ),
                 ),
               ),
@@ -172,8 +174,11 @@ class EmergenciaExtraSection extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
-          Icon(Icons.info_outline_rounded,
-              size: 20, color: AppTheme.textSecondary),
+          Icon(
+            Icons.info_outline_rounded,
+            size: 20,
+            color: AppTheme.textSecondary,
+          ),
           SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -216,4 +221,108 @@ Map<String, dynamic> packGineDatos({
   if (au != null) datos['altura_uterina'] = au;
   if (ff != null) datos['frecuencia_fetal'] = ff;
   return datos;
+}
+
+class DynamicSpecialtySection extends StatelessWidget {
+  const DynamicSpecialtySection({
+    super.key,
+    required this.definition,
+    required this.values,
+    required this.onChanged,
+  });
+
+  final Map<String, dynamic> definition;
+  final Map<String, dynamic> values;
+  final void Function(String key, dynamic value) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = (definition['fields'] as List? ?? const [])
+        .whereType<Map>()
+        .map((field) => Map<String, dynamic>.from(field))
+        .toList();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      child: Column(
+        children: [
+          for (final field in fields) ...[
+            _field(field),
+            const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _field(Map<String, dynamic> field) {
+    final key = field['key'] as String;
+    final label = field['label'] as String? ?? key;
+    final type = field['type'] as String? ?? 'text';
+    final required = field['required'] == true;
+    if (type == 'select') {
+      final options = (field['options'] as List? ?? const [])
+          .map((option) => option.toString())
+          .toList();
+      return DropdownButtonFormField<String>(
+        initialValue: values[key]?.toString(),
+        decoration: InputDecoration(
+          labelText: required ? '$label *' : label,
+          border: const OutlineInputBorder(),
+        ),
+        items: options
+            .map(
+              (option) => DropdownMenuItem(value: option, child: Text(option)),
+            )
+            .toList(),
+        onChanged: (value) => onChanged(key, value),
+        validator: required
+            ? (value) => value == null || value.isEmpty ? 'Requerido' : null
+            : null,
+      );
+    }
+    if (type == 'boolean') {
+      return FormField<bool>(
+        initialValue: values[key] == true,
+        builder: (state) => SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          value: state.value ?? false,
+          onChanged: (value) {
+            state.didChange(value);
+            onChanged(key, value);
+          },
+        ),
+      );
+    }
+    return TextFormField(
+      initialValue: values[key]?.toString() ?? '',
+      keyboardType: type == 'number'
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : type == 'date'
+          ? TextInputType.datetime
+          : TextInputType.text,
+      maxLines: type == 'multiline' ? 3 : 1,
+      decoration: InputDecoration(
+        labelText: required ? '$label *' : label,
+        hintText: type == 'date' ? 'AAAA-MM-DD' : null,
+        border: const OutlineInputBorder(),
+      ),
+      onChanged: (value) => onChanged(key, value.trim()),
+      validator: (value) {
+        if (required && (value == null || value.trim().isEmpty))
+          return 'Requerido';
+        if (value != null &&
+            value.isNotEmpty &&
+            type == 'number' &&
+            num.tryParse(value) == null)
+          return 'Número inválido';
+        if (value != null &&
+            value.isNotEmpty &&
+            type == 'date' &&
+            DateTime.tryParse(value) == null)
+          return 'Fecha inválida';
+        return null;
+      },
+    );
+  }
 }

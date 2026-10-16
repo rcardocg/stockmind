@@ -84,12 +84,20 @@ class AppRouter {
         );
       }
       final ctx = OrganizationRepository.current;
-      if (Supabase.instance.client.auth.currentSession == null || ctx == null)
+      if (Supabase.instance.client.auth.currentSession == null ||
+          ctx == null ||
+          Supabase
+                  .instance
+                  .client
+                  .auth
+                  .currentUser
+                  ?.appMetadata['must_change_password'] ==
+              true)
         return const LoginScreen();
       final allowed = name.startsWith('/clinic/')
-          ? ctx.medico
+          ? ctx.medico && ctx.clinicaDisponible
           : name.startsWith('/warehouse/')
-          ? ctx.rol == 'inventario'
+          ? ctx.warehouse
           : false;
       if (!allowed)
         return const Scaffold(

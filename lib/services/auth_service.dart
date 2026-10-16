@@ -104,9 +104,11 @@ class SupabaseAuthService implements AuthService {
       email: user.email!,
       firstName: user.userMetadata?['first_name'] as String? ?? 'Usuario',
       lastName: user.userMetadata?['last_name'] as String? ?? 'StockMind',
-      role: ctx?.rol == 'inventario'
+      role: ctx?.administrador == true || ctx?.rol == 'administrador_sucursal'
+          ? UserRole.ADMIN
+          : ctx?.rol == 'inventario'
           ? UserRole.WAREHOUSE
-          : ctx?.medico == true
+          : ctx?.medico == true || ctx?.agenda == true
           ? UserRole.CLINIC
           : ctx?.administrador == true
           ? UserRole.ADMIN

@@ -27,6 +27,14 @@ Referencia aplicada: [funciones de base de datos](https://supabase.com/docs/guid
 - Secretaría: “Registro administrativo y agenda” permite seleccionar un médico, registrar paciente, agendar con sus especialidades y cancelar citas pendientes. No abre consultas ni expedientes clínicos generales. El administrador usa el directorio administrativo para asignar/revocar médicos; administrar no le permite consultar el historial clínico ni operar inventario. Para esos módulos necesita la membresía correspondiente.
 - Compartir atención exige que el administrador asigne al segundo médico en la sede. Crear una consulta exige paciente, médico, sede y especialidad coherentes. Si proviene de una cita, consulta y cierre de cita son una sola transacción. Las consultas no se borran: las ediciones mantienen snapshots anteriores en auditoría inmutable.
 
+## Preparación de hospitales
+
+Aplicar `database/migrations/20261017_hospital_preparation.sql` después de la migración de organización y desplegar las funciones `provision-staff` y `change-temporary-password`, ambas con verificación JWT. Las funciones requieren `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY`; la clave privilegiada permanece exclusivamente como secreto del servidor.
+
+“Preparar organización” reutiliza la primera sucursal como clínica central. El administrador registra personal con una contraseña temporal, habilita especialidades del catálogo y elige una plantilla versionada para cada una. Las siguientes clínicas y bodegas continúan siendo filas de `sucursales`. La cuenta creada no puede usar membresías hasta reemplazar su contraseña temporal; el primer inicio de sesión muestra obligatoriamente ese cambio.
+
+Las respuestas específicas permanecen en `consultas.datos_adicionales`. Cada consulta guarda el identificador, versión y snapshot de su plantilla para conservar el formulario histórico aunque posteriormente cambie la configuración de la clínica.
+
 ## Autorización
 
 `usuarios_empresa` y `usuarios_sucursales` se conservan. Los clientes no pueden escribir membresías, invitaciones, asignaciones ni especialidades de sede directamente. Solo las RPC autorizadas lo hacen. Las nuevas claves compuestas `NOT VALID` protegen escrituras futuras sin exigir limpiar datos antiguos antes del despliegue; después de reconciliar el histórico, validar las constraints.

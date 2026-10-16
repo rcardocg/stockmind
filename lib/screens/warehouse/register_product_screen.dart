@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
 import '../../models/inventory_item_model.dart';
 import '../../providers/inventory_provider.dart';
+import '../../providers/inventory_flow_provider.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / WAREHOUSE    ║
@@ -148,10 +149,15 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
         child: ListView(
           padding: AppTheme.pagePadding,
           children: [
+            if (ref.watch(inventoryConsultationOnlyProvider))
+              const Text(
+                'En esta fase puedes consultar productos existentes y sus QR. El registro y la edición del catálogo quedan pendientes.',
+              ),
             const Text(
               'El catálogo define requisitos. Las unidades ingresan mediante recepción y validación.',
             ),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _type,
               decoration: const InputDecoration(labelText: 'Clasificación'),
               items: [
@@ -162,7 +168,10 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
                   'consumible': 'Consumible sin vencimiento',
                   'equipo': 'Equipo reutilizable',
                 }.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                  DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(entry.value, overflow: TextOverflow.ellipsis),
+                  ),
               ],
               onChanged: (v) => setState(() {
                 _type = v!;
@@ -223,7 +232,9 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
             if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
             const SizedBox(height: 16),
             FilledButton(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || ref.watch(inventoryConsultationOnlyProvider)
+                  ? null
+                  : _save,
               child: Text(_saving ? 'Guardando…' : 'Guardar producto'),
             ),
           ],

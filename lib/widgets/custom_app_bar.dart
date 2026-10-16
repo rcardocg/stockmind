@@ -12,6 +12,8 @@ import '../config/theme.dart';
 import '../models/enums.dart';
 import '../navigation/route_names.dart';
 import '../providers/auth_provider.dart';
+import '../repositories/organization_repository.dart';
+import '../providers/development_provider.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -51,6 +53,9 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final organization = ref.watch(developmentRoleProvider) == null
+        ? ref.watch(organizationContextProvider)
+        : null;
     return AppBar(
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,6 +80,13 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 color: AppTheme.textSecondary,
                 letterSpacing: 0.5,
               ),
+            ),
+          if (organization?.sucursalNombre != null)
+            Text(
+              '${organization!.empresaNombre ?? ''} · ${organization.sucursalNombre}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11),
             ),
         ],
       ),

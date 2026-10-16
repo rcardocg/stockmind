@@ -169,7 +169,9 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         role: UserRole.WAREHOUSE,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _openAddDialog(),
+        onPressed: ref.watch(inventoryConsultationOnlyProvider)
+            ? null
+            : () => _openAddDialog(),
         tooltip: 'Nueva estantería',
         child: const Icon(Icons.add_rounded),
       ),
@@ -198,8 +200,12 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
                   itemCount: shelves.length,
                   itemBuilder: (context, index) => _ShelfCard(
                     shelf: shelves[index],
-                    onDelete: () => _confirmDelete(shelves[index]),
-                    onEdit: () => _openAddDialog(shelf: shelves[index]),
+                    onDelete: ref.watch(inventoryConsultationOnlyProvider)
+                        ? null
+                        : () => _confirmDelete(shelves[index]),
+                    onEdit: ref.watch(inventoryConsultationOnlyProvider)
+                        ? null
+                        : () => _openAddDialog(shelf: shelves[index]),
                   ),
                 ),
         ),
@@ -211,8 +217,8 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 /// Tarjeta visual de una estantería del almacén.
 class _ShelfCard extends ConsumerWidget {
   final Shelf shelf;
-  final VoidCallback onDelete;
-  final VoidCallback onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onEdit;
 
   const _ShelfCard({
     required this.shelf,

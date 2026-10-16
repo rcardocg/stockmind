@@ -1062,6 +1062,15 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(inventoryConsultationOnlyProvider)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Almacén')),
+        body: const SingleChildScrollView(
+          padding: AppTheme.pagePadding,
+          child: Text(OrganizationRepository.consultationNotice),
+        ),
+      );
+    }
     ref.watch(pendingInventoryCommandProvider);
     ref.watch(lotsProvider);
     ref.watch(inventoryProvider);
@@ -1071,6 +1080,9 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
       length: 5,
       initialIndex: widget.initialTab,
       child: Scaffold(
+        // Inputs live in dialogs, which handle keyboard insets themselves.
+        // Keep the background tab headers from overflowing behind those dialogs.
+        resizeToAvoidBottomInset: false,
         appBar: AppBar(
           title: const Text('Almacén'),
           bottom: const TabBar(

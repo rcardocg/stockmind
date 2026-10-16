@@ -28,7 +28,7 @@ def invite(admin,e,s,email,role='medico',spec=None):
 def run():
     sql('create database '+DB,'postgres')
     try:
-        for path in ['database/tests/organization_fixture.sql','database/migrations/20261011_inventory_flow.sql','database/migrations/20261015_organization_care.sql']:
+        for path in ['database/tests/organization_fixture.sql','database/migrations/20261011_inventory_flow.sql','database/migrations/20261015_organization_care.sql','database/migrations/20261017_hospital_preparation.sql']:
             r=subprocess.run(BASE+['-d',DB,'-f',path],text=True,capture_output=True,cwd=ROOT)
             assert r.returncode==0,r.stderr
         test='00000000-0000-4000-8000-000000000001'
@@ -50,6 +50,12 @@ def run():
         e,s=a['empresa']['id'],a['sucursal']['id']; e2,s2=b['empresa']['id'],b['sucursal']['id']
         spec=str(uuid.uuid4());sql(f"insert into especialidades(id,nombre) values({q(spec)},'General')")
         call(admin,'habilitar_especialidad',{'empresa_id':e,'sucursal_id':s,'especialidad_id':spec})
+        general_template='10000000-0000-4000-8000-000000000001'
+        sql(auth(admin)+f"select configurar_especialidad_sede({q(e)},{q(s)},{q(spec)},{q(general_template)})")
+        prepared=json.loads(sql(auth(admin)+f"select preparar_sede({q(e)},{q(s)},'{{\"codigo\":\"CENTRAL\",\"nombre\":\"Clínica central\",\"direccion\":\"Zona 1\",\"departamento\":\"Guatemala\",\"municipio\":\"Guatemala\",\"tipo_sede\":\"clinica\"}}')"))
+        assert prepared['preparada'] is True and prepared['tipo_sede']=='clinica'
+        sql(auth(admin)+f"select asignar_personal_directo({q(e)},{q(inactive)},'miembro','[{{\"sucursal_id\":\"{s}\",\"rol\":\"lector\",\"especialidades\":[]}}]')")
+        assert sql(f"select rol from usuarios_sucursales where empresa_id={q(e)} and sucursal_id={q(s)} and usuario_id={q(inactive)}")=='lector'
         call(admin2,'habilitar_especialidad',{'empresa_id':restaurant['empresa']['id'],'sucursal_id':restaurant['sucursal']['id'],'especialidad_id':spec},fail=True)
         call(doc,'invitar',{'empresa_id':e,'email':'attacker@test.local','asignaciones':[]},fail=True)
         inv=invite(admin,e,s,'2@test.local',spec=spec)
@@ -81,6 +87,8 @@ def run():
         def consult(u,body,cita=None,fail=False):return sql(auth(u)+f"select registrar_consulta({q(json.dumps(body))}::jsonb,{q(cita)+'::uuid' if cita else 'null'})",fail=fail)
         cita=sql(auth(secretary)+f"insert into citas(empresa_id,sucursal_id,medico_usuario_id,paciente_id,especialidad_id,fecha_cita,hora_cita) values({q(e)},{q(s)},{q(doc)},{q(p)},{q(spec)},current_date,'10:00') returning id")
         c=json.loads(consult(doc,payload,cita))
+        assert c['plantilla_id']==general_template and c['plantilla_version']==1
+        assert c['plantilla_snapshot']=={'fields':[]}
         assert sql(auth(secretary)+'select count(*) from consultas')=='0'
         assert sql(auth(admin)+'select count(*) from consultas')=='0'
         assert sql(auth(admin2)+'select count(*) from consultas')=='0'

@@ -41,6 +41,9 @@ class Consulta {
 
   // Datos específicos de especialidad (Ginecología / Obstetricia en JSONB)
   final Map<String, dynamic>? datosAdicionales;
+  final String? plantillaId;
+  final int? plantillaVersion;
+  final Map<String, dynamic>? plantillaSnapshot;
 
   // Seguimiento, Urgencias y Resultado
   final bool requiereSeguimiento;
@@ -73,6 +76,9 @@ class Consulta {
     this.tratamiento,
     this.observaciones,
     this.datosAdicionales,
+    this.plantillaId,
+    this.plantillaVersion,
+    this.plantillaSnapshot,
     this.requiereSeguimiento = false,
     this.fechaSeguimiento,
     this.esEmergenciaConfirmada = false,
@@ -100,9 +106,11 @@ class Consulta {
     if (raw == null) return null;
     return DateTime.tryParse(raw.toString());
   }
+
   String? get ur => datosAdicionales?['ur']?.toString();
   String? get alturaUterina => datosAdicionales?['altura_uterina']?.toString();
-  String? get frecuenciaFetal => datosAdicionales?['frecuencia_fetal']?.toString();
+  String? get frecuenciaFetal =>
+      datosAdicionales?['frecuencia_fetal']?.toString();
   String? get plan => observaciones;
 
   bool get isAlta => resultado == 'alta';
@@ -130,7 +138,8 @@ class Consulta {
       especialidadId: json['especialidad_id'] as String? ?? '',
       medicoId: json['medico_id'] as String?,
       tipoConsulta: json['tipo_consulta'] as String? ?? 'cita',
-      fechaConsulta: DateTime.tryParse(json['fecha_consulta'] as String? ?? '') ??
+      fechaConsulta:
+          DateTime.tryParse(json['fecha_consulta'] as String? ?? '') ??
           DateTime(2000, 1, 1),
       ubicacion: json['ubicacion'] as String?,
       presionArterial: json['presion_arterial'] as String?,
@@ -147,6 +156,11 @@ class Consulta {
       observaciones: json['observaciones'] as String?,
       datosAdicionales: json['datos_adicionales'] is Map<String, dynamic>
           ? (json['datos_adicionales'] as Map<String, dynamic>)
+          : null,
+      plantillaId: json['plantilla_id'] as String?,
+      plantillaVersion: json['plantilla_version'] as int?,
+      plantillaSnapshot: json['plantilla_snapshot'] is Map<String, dynamic>
+          ? json['plantilla_snapshot'] as Map<String, dynamic>
           : null,
       requiereSeguimiento: json['requiere_seguimiento'] as bool? ?? false,
       fechaSeguimiento: json['fecha_seguimiento'] != null
@@ -187,6 +201,8 @@ class Consulta {
       'tratamiento': tratamiento,
       'observaciones': observaciones,
       'datos_adicionales': datosAdicionales,
+      'plantilla_id': plantillaId,
+      'plantilla_version': plantillaVersion,
       'requiere_seguimiento': requiereSeguimiento,
       'fecha_seguimiento': fechaSeguimiento != null
           ? '${fechaSeguimiento!.year.toString().padLeft(4, '0')}-${fechaSeguimiento!.month.toString().padLeft(2, '0')}-${fechaSeguimiento!.day.toString().padLeft(2, '0')}'
@@ -218,6 +234,9 @@ class Consulta {
     String? tratamiento,
     String? observaciones,
     Map<String, dynamic>? datosAdicionales,
+    String? plantillaId,
+    int? plantillaVersion,
+    Map<String, dynamic>? plantillaSnapshot,
     bool? requiereSeguimiento,
     DateTime? fechaSeguimiento,
     bool? esEmergenciaConfirmada,
@@ -247,11 +266,16 @@ class Consulta {
       tratamiento: tratamiento ?? this.tratamiento,
       observaciones: observaciones ?? this.observaciones,
       datosAdicionales: datosAdicionales ?? this.datosAdicionales,
+      plantillaId: plantillaId ?? this.plantillaId,
+      plantillaVersion: plantillaVersion ?? this.plantillaVersion,
+      plantillaSnapshot: plantillaSnapshot ?? this.plantillaSnapshot,
       requiereSeguimiento: requiereSeguimiento ?? this.requiereSeguimiento,
       fechaSeguimiento: fechaSeguimiento ?? this.fechaSeguimiento,
-      esEmergenciaConfirmada: esEmergenciaConfirmada ?? this.esEmergenciaConfirmada,
+      esEmergenciaConfirmada:
+          esEmergenciaConfirmada ?? this.esEmergenciaConfirmada,
       resultado: resultado ?? this.resultado,
-      derivadoAEspecialidadId: derivadoAEspecialidadId ?? this.derivadoAEspecialidadId,
+      derivadoAEspecialidadId:
+          derivadoAEspecialidadId ?? this.derivadoAEspecialidadId,
       fechaCreacion: fechaCreacion ?? this.fechaCreacion,
       fechaActualizacion: fechaActualizacion ?? this.fechaActualizacion,
     );

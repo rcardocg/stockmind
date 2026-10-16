@@ -24,6 +24,7 @@ class InventoryCard extends StatelessWidget {
   final int lotCount;
   final num? available;
   final VoidCallback? onQr;
+  final bool consultationOnly;
 
   /// Fecha de vencimiento más próxima entre los lotes del producto.
   final DateTime? nearestExpiry;
@@ -35,6 +36,7 @@ class InventoryCard extends StatelessWidget {
     this.nearestExpiry,
     this.available,
     this.onQr,
+    this.consultationOnly = false,
   });
 
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
@@ -72,7 +74,13 @@ class InventoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final expiry = _expiryInfo();
+    final expiry = consultationOnly
+        ? (
+            background: AppTheme.surfaceSecondary,
+            foreground: AppTheme.textSecondary,
+            label: 'Vencimiento: consultar lotes',
+          )
+        : _expiryInfo();
     final subtitle = [
       'SKU: ${item.sku}',
       if (item.categoria != null && item.categoria!.isNotEmpty)
@@ -123,7 +131,9 @@ class InventoryCard extends StatelessWidget {
                       _BadgeChip(
                         background: AppTheme.primarySoft,
                         foreground: AppTheme.primary,
-                        label: available == null
+                        label: consultationOnly
+                            ? 'Existencias no registradas en esta base'
+                            : available == null
                             ? '$lotCount lote(s) · Stock pendiente de verificar'
                             : '$available ${item.unidadBase} disponibles',
                       ),

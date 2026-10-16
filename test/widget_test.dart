@@ -41,6 +41,20 @@ class MemoryStorage extends LocalStorage {
   }
 }
 
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+  }
+  await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late MemoryStorage storage;
@@ -48,6 +62,8 @@ void main() {
   bool pendingInvitation = false, accepted = false;
   String? memberRole;
   bool companyAdmin = false;
+  bool autoConfirmSignup = false;
+  String? failedPath, failedCode;
   final requestUris = <Uri>[];
   const companyA = '00000000-0000-4000-8000-000000000010';
   const companyB = '00000000-0000-4000-8000-000000000020';
@@ -92,6 +108,26 @@ void main() {
       httpClient: MockClient((request) async {
         requests.add(request.url.path);
         requestUris.add(request.url);
+        if (request.url.path.endsWith('/perfil_usuario')) {
+          return http.Response(
+            '{"code":"PGRST202","message":"Missing RPC"}',
+            404,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
+        if (request.url.path == failedPath) {
+          return http.Response(
+            jsonEncode({
+              'code': failedCode,
+              'error_code': failedCode,
+              'message': 'Objeto no disponible',
+            }),
+            404,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }
         Object response = [];
         if (memberRole != null) {
           final memberships = [
@@ -188,6 +224,13 @@ void main() {
           ];
         if (request.url.path == '/rest/v1/rpc/organizacion_operar') {
           final body = jsonDecode(request.body);
+          if (body['p_accion'] == 'consultar')
+            return http.Response(
+              '{}',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
           expect(body['p_accion'], 'aceptar_invitacion');
           expect(body['p_datos'], {
             'id': '00000000-0000-4000-8000-000000000002',
@@ -196,7 +239,9 @@ void main() {
           response = {'empresa_id': '00000000-0000-4000-8000-000000000010'};
         }
         if (request.url.path == '/auth/v1/signup')
-          response = {...user, 'email_confirmed_at': null};
+          response = autoConfirmSignup
+              ? session()
+              : {...user, 'email_confirmed_at': null};
         if (request.url.path == '/auth/v1/token') response = session();
         if (request.url.path == '/auth/v1/user') response = user;
         if (request.url.path == '/auth/v1/logout' ||
@@ -226,6 +271,9 @@ void main() {
     accepted = false;
     memberRole = null;
     companyAdmin = false;
+    autoConfirmSignup = false;
+    failedPath = null;
+    failedCode = null;
     requestUris.clear();
     OrganizationRepository.current = null;
     LoginScreen.recovering = false;
@@ -251,6 +299,186 @@ void main() {
     expect(Supabase.instance.client.auth.currentSession, isNull);
     expect(requests.contains('/auth/v1/signup'), isTrue);
     expect(requests.any((p) => p.contains('/rest/v1/')), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Registro con confirmación automática continúa a organización', (
+    tester,
+  ) async {
+    autoConfirmSignup = true;
+    await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Crear una cuenta'));
+    await tester.enterText(find.byType(TextField).first, 'test@mail.com');
+    await tester.enterText(find.byType(TextField).last, 'test-password');
+    await tapVisible(tester, find.text('Registrarme'));
+    expect(Supabase.instance.client.auth.currentSession, isNotNull);
+    expect(find.text('Registrar mi empresa'), findsOneWidget);
+    expect(find.textContaining('confirma la cuenta'), findsNothing);
+    expect(requests.contains('/auth/v1/signup'), isTrue);
+    expect(requests.contains('/rest/v1/rpc/crear_empresa_con_qr'), isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Enter en contraseña inicia sesión una sola vez', (tester) async {
+    await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'test@mail.com');
+    await tester.enterText(find.byType(TextField).last, 'test-password');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Registrar mi empresa'), findsOneWidget);
+    expect(Supabase.instance.client.auth.currentSession, isNotNull);
+    expect(requests.where((path) => path == '/auth/v1/token'), hasLength(1));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final code in [
+    'invalid_credentials',
+    'email_not_confirmed',
+    'over_request_rate_limit',
+    'unexpected_failure',
+  ]) {
+    testWidgets(
+      'Login muestra mensaje neutral sin detalles del servidor: $code',
+      (tester) async {
+        failedPath = '/auth/v1/token';
+        failedCode = code;
+        await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, 'test@mail.com');
+        await tester.enterText(find.byType(TextField).last, 'test-password');
+        await tapVisible(tester, find.text('Iniciar sesión'));
+        expect(
+          find.text(
+            'Verifique que su correo y su contraseña hayan sido escritos correctamente',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Objeto no disponible'), findsNothing);
+        expect(find.textContaining(code), findsNothing);
+        expect(find.text('Procesando…'), findsNothing);
+        expect(Supabase.instance.client.auth.currentSession, isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final role in <String?>[null, 'inventario']) {
+    testWidgets('Invitaciones fallidas no alteran membresías: $role', (
+      tester,
+    ) async {
+      memberRole = role;
+      failedPath = '/rest/v1/invitaciones_personal';
+      failedCode = 'PGRST205';
+      await Supabase.instance.client.auth.setInitialSession(
+        jsonEncode(session()),
+      );
+      await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('No se pudieron cargar las invitaciones'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('No tienes membresías activas'),
+        role == null ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Registrar mi empresa'),
+        role == null ? findsOneWidget : findsNothing,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      failedPath = null;
+      await tapVisible(tester, find.text('Reintentar carga'));
+      expect(
+        find.textContaining('No se pudieron cargar las invitaciones'),
+        findsNothing,
+      );
+      expect(requests.any((p) => p == '/auth/v1/signup'), isFalse);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets(
+    'Error de membresías no se muestra como ausencia ni habilita alta',
+    (tester) async {
+      failedPath = '/rest/v1/usuarios_empresa';
+      failedCode = '42501';
+      await Supabase.instance.client.auth.setInitialSession(
+        jsonEncode(session()),
+      );
+      await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'No se pudieron cargar la organización y las membresías',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('No tienes membresías activas'), findsNothing);
+      expect(find.text('Registrar mi empresa'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Cuenta existente puede continuar alta de empresa; RPC ausente no se reintenta',
+    (tester) async {
+      failedPath = '/rest/v1/rpc/crear_empresa_con_qr';
+      failedCode = 'PGRST202';
+      await Supabase.instance.client.auth.setInitialSession(
+        jsonEncode(session()),
+      );
+      await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Registrar mi empresa'));
+      for (final label in [
+        'Nombre',
+        'Dirección',
+        'Departamento',
+        'Municipio',
+      ]) {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, 'Prueba $label');
+      }
+      await tapVisible(tester, find.text('Registrar empresa'));
+      expect(find.text('Preparar hospital'), findsNothing);
+      expect(find.text('Preparar warehouse'), findsNothing);
+      expect(
+        find.textContaining('Esta solicitud no ejecutó la operación'),
+        findsOneWidget,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(requests.where((p) => p == failedPath).length, 1);
+      expect(requests.contains('/auth/v1/signup'), isFalse);
+      expect(
+        find.textContaining('Hospital y sede central SEDE-1 registrados'),
+        findsNothing,
+      );
+      await tapVisible(tester, find.text('Reintentar carga'));
+      expect(requests.where((p) => p == failedPath).length, 1);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('Auth informa cuenta existente y libera el formulario', (
+    tester,
+  ) async {
+    failedPath = '/auth/v1/signup';
+    failedCode = 'user_already_exists';
+    await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Crear una cuenta'));
+    await tester.enterText(find.byType(TextField).first, 'test@mail.com');
+    await tester.enterText(find.byType(TextField).last, 'test-password');
+    await tapVisible(tester, find.text('Registrarme'));
+    expect(find.textContaining('La cuenta ya existe'), findsOneWidget);
+    expect(find.text('Procesando…'), findsNothing);
+    expect(requests.any((p) => p.startsWith('/rest/v1/')), isFalse);
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets(
@@ -327,20 +555,6 @@ void main() {
     expect(find.text('Registrar mi empresa'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
-
-  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
-    if (finder.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(
-        finder,
-        300,
-        scrollable: find.byType(Scrollable).last,
-      );
-    }
-    await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
 
   Future<void> selectCompany(WidgetTester tester, String name) async {
     await tapVisible(
@@ -438,7 +652,6 @@ void main() {
             ),
             findsNothing,
           );
-          await tapVisible(tester, find.text(module));
           if (role == 'inventario') {
             expect(find.byType(WarehouseHomeScreen), findsOneWidget);
             expect(find.text('No disponible por sucursal'), findsNWidgets(3));
@@ -463,13 +676,14 @@ void main() {
           expect(find.text('Mi organización'), findsOneWidget);
           await selectBranch(tester, 'Sede norte');
           expect(OrganizationRepository.current?.sucursalId, branchB);
+          Navigator.of(tester.element(moduleFinder)).pop();
+          await tester.pumpAndSettle();
           await selectCompany(tester, 'B · Segunda empresa');
           expect(OrganizationRepository.current, isNull);
           expect(find.text(module), findsNothing);
           await selectBranch(tester, 'Segunda sede');
           expect(OrganizationRepository.current?.empresaId, companyB);
           expect(OrganizationRepository.current?.sucursalId, branchC);
-          await tapVisible(tester, find.text(module));
           expect(moduleFinder, findsOneWidget);
           // The real router must still reject the other module.
           Navigator.of(tester.element(moduleFinder)).pushNamed(
@@ -508,11 +722,15 @@ void main() {
         await selectBranch(tester, 'Sede central');
         expect(find.text('Inventario'), findsNothing);
         expect(find.text('Mis pacientes y consultas'), findsNothing);
-        expect(
-          find.text('Invitar personal'),
-          admin ? findsOneWidget : findsNothing,
-        );
-        await tapVisible(tester, find.text('Registro administrativo y agenda'));
+        if (admin) {
+          expect(find.text('Panel Administrador'), findsOneWidget);
+          expect(find.text('Registrar mi empresa'), findsNothing);
+          expect(find.text('Invitar personal'), findsOneWidget);
+          await tapVisible(
+            tester,
+            find.text('Registro administrativo y agenda'),
+          );
+        }
         expect(find.byType(StaffAgendaScreen), findsOneWidget);
         expect(find.text('Agendar'), admin ? findsNothing : findsOneWidget);
         expect(

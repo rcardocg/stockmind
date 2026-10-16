@@ -17,6 +17,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/development_provider.dart';
 import '../../repositories/organization_repository.dart';
 import '../organization/organization_screen.dart';
+import 'temporary_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({
@@ -37,6 +38,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool register = false, busy = false, recovery = false;
   bool obscurePassword = true;
   String message = '';
+  final messageKey = GlobalKey();
+  static const loginError =
+      'Verifique que su correo y su contraseña hayan sido escritos correctamente';
   static const redirect = String.fromEnvironment('AUTH_REDIRECT_URL');
   SupabaseClient get client => Supabase.instance.client;
   @override
@@ -59,7 +63,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         });
       },
       onError: (Object e) {
-        if (mounted) setState(() => message = '$e');
+        if (mounted) {
+          setState(
+            () => message =
+                'No se pudo completar la autenticación. Intenta nuevamente.',
+          );
+        }
       },
     );
   }
@@ -72,7 +81,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> run(Future<void> Function() action) async {
+  Future<void> run(
+    Future<void> Function() action, {
+    bool signingIn = false,
+  }) async {
     setState(() {
       busy = true;
       message = '';
@@ -80,10 +92,70 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await action();
     } catch (e) {
-      if (mounted) setState(() => message = '$e');
+      if (mounted)
+        setState(
+          () => message = signingIn
+              ? loginError
+              : e is AuthException
+              ? switch (e.code) {
+                  'user_already_exists' || 'email_exists' => 'La cuenta ya existe. Inicia sesión para continuar con tu empresa.',
+                  'email_not_confirmed' =>
+                    'Confirma tu correo antes de iniciar sesión.',
+                  'over_email_send_rate_limit' || 'over_request_rate_limit' => 'Se alcanzó el límite de solicitudes. Espera antes de intentarlo de nuevo.',
+                  _ => 'No se pudo completar la solicitud. Revisa tus datos e intenta nuevamente.',
+                }
+              : 'No se pudo completar la solicitud. Intenta nuevamente.',
+        );
     } finally {
       if (mounted) setState(() => busy = false);
+      if (mounted && message.isNotEmpty)
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = messageKey.currentContext;
+          if (mounted && target != null) Scrollable.ensureVisible(target);
+        });
     }
+  }
+
+  Future<void> submit() async {
+    if (busy) return;
+    await run(() async {
+      if (recovery) {
+        await client.auth.updateUser(UserAttributes(password: password.text));
+        if (mounted) setState(() => recovery = false);
+        LoginScreen.recovering = false;
+      } else if (register) {
+        final response = await client.auth.signUp(
+          email: email.text.trim(),
+          password: password.text,
+          emailRedirectTo: redirect.isEmpty ? null : redirect,
+        );
+        if (response.user == null)
+          throw StateError(
+            'Auth no confirmó el registro. No se creó ninguna empresa.',
+          );
+        if (mounted)
+          setState(
+            () => message = response.session != null
+                ? 'Cuenta registrada correctamente.'
+                : 'Revisa tu correo y confirma la cuenta antes de iniciar sesión. '
+                      'Si ya tienes cuenta, inicia sesión para continuar con el registro de tu empresa.',
+          );
+      } else {
+        if (ref.read(developmentRoleProvider) != null)
+          await ref.read(authProvider.notifier).logout();
+        await client.auth.signInWithPassword(
+          email: email.text.trim(),
+          password: password.text,
+        );
+        if (widget.showDevelopmentAccess && mounted) {
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            RouteNames.LOGIN,
+            (_) => false,
+          );
+        }
+      }
+    }, signingIn: !register && !recovery);
   }
 
   Future<void> _enterAsDev(UserRole role, {String? scope}) async {
@@ -105,6 +177,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (client.auth.currentUser?.appMetadata['must_change_password'] == true &&
+        !recovery &&
+        !widget.showDevelopmentAccess) {
+      return TemporaryPasswordScreen(
+        onChanged: () {
+          if (mounted) setState(() {});
+        },
+      );
+    }
     if (client.auth.currentSession != null &&
         !recovery &&
         !widget.showDevelopmentAccess)
@@ -175,6 +256,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           TextField(
                             controller: email,
                             keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
                               labelText: 'Correo electrónico',
                               prefixIcon: Icon(Icons.email_outlined),
@@ -185,6 +267,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextField(
                           controller: password,
                           obscureText: obscurePassword,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => submit(),
                           decoration: InputDecoration(
                             labelText: 'Contraseña',
                             prefixIcon: const Icon(Icons.lock_outline),
@@ -213,48 +297,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           style: ElevatedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 14),
                           ),
-                          onPressed: busy
-                              ? null
-                              : () => run(() async {
-                                  if (recovery) {
-                                    await client.auth.updateUser(
-                                      UserAttributes(password: password.text),
-                                    );
-                                    if (mounted)
-                                      setState(() => recovery = false);
-                                    LoginScreen.recovering = false;
-                                  } else if (register) {
-                                    await client.auth.signUp(
-                                      email: email.text.trim(),
-                                      password: password.text,
-                                      emailRedirectTo: redirect.isEmpty
-                                          ? null
-                                          : redirect,
-                                    );
-                                    if (mounted)
-                                      setState(
-                                        () => message = 'Revisa tu correo y confirma la cuenta antes de iniciar sesión.',
-                                      );
-                                  } else {
-                                    if (ref.read(developmentRoleProvider) !=
-                                        null)
-                                      await ref
-                                          .read(authProvider.notifier)
-                                          .logout();
-                                    await client.auth.signInWithPassword(
-                                      email: email.text.trim(),
-                                      password: password.text,
-                                    );
-                                    if (widget.showDevelopmentAccess &&
-                                        mounted) {
-                                      Navigator.pushNamedAndRemoveUntil(
-                                        context,
-                                        RouteNames.LOGIN,
-                                        (_) => false,
-                                      );
-                                    }
-                                  }
-                                }),
+                          onPressed: busy ? null : submit,
                           child: Text(
                             busy
                                 ? 'Procesando…'
@@ -399,6 +442,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         if (message.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           Container(
+                            key: messageKey,
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: AppTheme.surfaceSecondary,

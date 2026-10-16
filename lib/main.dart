@@ -110,9 +110,17 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
       routes: AppRouter.routes,
       debugShowCheckedModeBanner: false,
       builder: (context, child) {
+        // Reserve the system navigation area for every route, including dialogs.
+        // SafeArea removes the consumed padding; nested SafeAreas do not add it twice.
+        // Keyboard insets stay intact so each Scaffold/Dialog can resize normally.
+        final safeContent = SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: child ?? const SizedBox(),
+        );
         final developmentRole = ref.watch(developmentRoleProvider);
-        if (!kDebugMode || developmentRole == null)
-          return child ?? const SizedBox();
+        if (!kDebugMode || developmentRole == null) return safeContent;
         return Column(
           children: [
             Material(
@@ -152,7 +160,7 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
                 ),
               ),
             ),
-            Expanded(child: child ?? const SizedBox()),
+            Expanded(child: safeContent),
           ],
         );
       },

@@ -18,6 +18,7 @@ import '../../navigation/route_names.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventory_flow_provider.dart';
 import 'staff_agenda_screen.dart';
+import 'organization_preparation_screen.dart';
 
 class OrganizationScreen extends ConsumerStatefulWidget {
   const OrganizationScreen({super.key});
@@ -35,17 +36,29 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
       ownBranches = [];
   String? company, branch;
   bool busy = true;
+  bool membershipsLoaded = false;
+  bool baseSchema = false;
+  bool clinicEnabled = true;
+  bool initialSelectionDone = false;
   String error = '';
+  String invitationError = '';
+  String notice = '';
   String get uid => repo.client.auth.currentUser!.id;
+  bool get newAccount =>
+      membershipsLoaded &&
+      !members.any((m) => m['usuario_id'] == uid) &&
+      invitations.isEmpty;
   Map<String, dynamic>? get selected =>
       companies.where((x) => x['id'] == company).firstOrNull;
-  bool get admin => members.any(
-    (m) =>
-        m['empresa_id'] == company &&
-        m['usuario_id'] == uid &&
-        m['rol'] == 'administrador' &&
-        m['is_active'] == true,
-  );
+  bool get admin =>
+      membershipsLoaded &&
+      members.any(
+        (m) =>
+            m['empresa_id'] == company &&
+            m['usuario_id'] == uid &&
+            m['rol'] == 'administrador' &&
+            m['is_active'] == true,
+      );
   @override
   void initState() {
     super.initState();
@@ -53,16 +66,56 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   }
 
   Future<void> reload() async {
+    if (!mounted) return;
+    setState(() {
+      busy = true;
+      error = '';
+      invitationError = '';
+      membershipsLoaded = false;
+      invitations = [];
+      sentInvitations = [];
+    });
     try {
-      final c = await repo.rows('empresa');
-      final m = await repo.rows('usuarios_empresa');
-      final b = await repo.rows('sucursales');
-      final i = await repo.rows('invitaciones_personal');
-      final ub = await repo.rows('usuarios_sucursales');
+      final snapshot = await repo.loadOrganization();
+      final basic = snapshot != null;
+      List<Map<String, dynamic>> records(String key) =>
+          List<Map<String, dynamic>>.from(snapshot![key] as List);
+      final c = basic ? records('empresas') : await repo.rows('empresa');
+      final m = basic
+          ? records('membresias')
+          : await repo.rows('usuarios_empresa');
+      final b = basic ? records('sucursales') : await repo.rows('sucursales');
+      final ub = basic
+          ? records('asignaciones')
+          : await repo.rows('usuarios_sucursales');
+      List<Map<String, dynamic>> i = [];
+      String invitationFailure = '';
+      try {
+        if (!basic) i = await repo.rows('invitaciones_personal');
+      } catch (e) {
+        invitationFailure =
+            'No se pudieron cargar las invitaciones. '
+            '${OrganizationRepository.describeError(e)}';
+      }
       if (!mounted) return;
       setState(() {
-        companies = c.where((x) => x['is_active'] == true).toList();
+        companies = c
+            .where(
+              (x) =>
+                  x['is_active'] == true &&
+                  m.any(
+                    (member) =>
+                        member['empresa_id'] == x['id'] &&
+                        member['usuario_id'] == uid &&
+                        member['is_active'] == true,
+                  ),
+            )
+            .toList();
         members = m;
+        membershipsLoaded = true;
+        baseSchema = basic;
+        clinicEnabled = !basic || snapshot['clinica_disponible'] == true;
+        invitationError = invitationFailure;
         ownBranches = ub
             .where((x) => x['usuario_id'] == uid && x['is_active'] == true)
             .toList();
@@ -95,10 +148,28 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
         ref.read(organizationContextProvider.notifier).state = null;
         setState(() => branch = null);
       }
+      if (!initialSelectionDone && mounted) {
+        initialSelectionDone = true;
+        if (companies.length == 1) {
+          setState(() => company = companies.single['id'] as String);
+          final assigned = branches.where(
+            (b) =>
+                b['empresa_id'] == company &&
+                ownBranches.any(
+                  (u) =>
+                      u['empresa_id'] == company && u['sucursal_id'] == b['id'],
+                ),
+          );
+          if (assigned.length == 1)
+            await chooseBranch(assigned.single['id'] as String);
+        }
+      }
     } catch (e) {
       if (mounted)
         setState(() {
-          error = '$e';
+          error =
+              'No se pudieron cargar la organización y las membresías. '
+              '${OrganizationRepository.describeError(e)}';
           busy = false;
         });
     }
@@ -108,6 +179,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     setState(() {
       busy = true;
       error = '';
+      notice = '';
     });
     try {
       await work();
@@ -115,7 +187,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     } catch (e) {
       if (mounted)
         setState(() {
-          error = '$e';
+          error = OrganizationRepository.describeError(e);
           busy = false;
         });
     }
@@ -125,11 +197,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     String title,
     List<String> fields, {
     Map<String, Map<String, String>> choices = const {},
+    String confirmLabel = 'Guardar',
   }) async {
-    final controllers = {for (final f in fields) f: TextEditingController()};
     final values = <String, String>{};
     final key = GlobalKey<FormState>();
-    final result = await showDialog<Map<String, String>>(
+    return showDialog<Map<String, String>>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -163,7 +235,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                               validator: (v) => v == null ? 'Requerido' : null,
                             )
                           : TextFormField(
-                              controller: controllers[f],
+                              onSaved: (value) => values[f] = value!.trim(),
                               decoration: InputDecoration(labelText: f),
                               validator: (v) => v == null || v.trim().isEmpty
                                   ? 'Requerido'
@@ -182,73 +254,82 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           ),
           FilledButton(
             onPressed: () {
-              if (key.currentState!.validate())
-                Navigator.pop(context, {
-                  for (final f in fields)
-                    f: choices.containsKey(f)
-                        ? values[f]!
-                        : controllers[f]!.text.trim(),
-                });
+              if (!key.currentState!.validate()) return;
+              key.currentState!.save();
+              Navigator.pop(context, values);
             },
-            child: const Text('Guardar'),
+            child: Text(confirmLabel),
           ),
         ],
       ),
     );
-    // Dialog route may still animate: controllers are released after it leaves.
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    for (final c in controllers.values) {
-      c.dispose();
-    }
-    return result;
   }
 
   Future<void> createCompany() async {
-    final v = await form(
-      'Registrar mi empresa',
-      [
-        'Nombre',
-        'Tipo',
-        'Primera sucursal',
-        'Código de sucursal',
-        'Dirección',
-        'Departamento',
-        'Municipio',
-      ],
-      choices: {
-        'Tipo': {
-          for (final t in [
-            'hospital',
-            'clinica',
-            'sanatorio',
-            'restaurante',
-            'laboratorio',
-            'otro',
-          ])
-            t: t,
-        },
-      },
-    );
-    if (v == null) return;
-    final types = await showQrConfiguration(context);
-    if (types == null || !mounted) return;
+    final v = await form('Registrar mi empresa', [
+      'Nombre',
+      'Dirección',
+      'Departamento',
+      'Municipio',
+    ], confirmLabel: 'Registrar empresa');
+    if (v == null || !mounted) return;
+    Map<String, dynamic>? created;
     await action(() async {
-      await repo.client.rpc(
+      final result = await repo.client.rpc(
         'crear_empresa_con_qr',
         params: {
-          'p_tipos': types.map((t) => t.key).toList(),
+          // The existing registration operation requires a QR preference.
+          // Keep the dialog's defaults; administrators can configure them later.
+          'p_tipos': ['lote', 'estanteria'],
           'p_datos': {
             'nombre': v['Nombre'],
-            'tipo': v['Tipo'],
-            'sucursal': v['Primera sucursal'],
-            'codigo_sucursal': v['Código de sucursal'],
+            'tipo': 'hospital',
+            'sucursal': 'Sede central',
+            'codigo_sucursal': 'SEDE-1',
             'direccion': v['Dirección'],
             'departamento': v['Departamento'],
             'municipio': v['Municipio'],
           },
         },
       );
+      created = Map<String, dynamic>.from(result as Map);
+      if (mounted)
+        setState(() {
+          company = created!['empresa']['id'] as String;
+          branch = null;
+          notice =
+              'Hospital y sede central SEDE-1 registrados. '
+              'No necesitas volver a crear tu cuenta.';
+        });
     });
+    if (!mounted || created == null || error.isNotEmpty) return;
+    final registrationNotice = notice;
+    await chooseBranch(created!['sucursal']['id'] as String);
+    if (!mounted || error.isNotEmpty) return;
+    setState(() => notice = registrationNotice);
+    await openPreparation();
+  }
+
+  Future<void> openPreparation() async {
+    if (selected == null || !admin) return;
+    if (branch == null) {
+      setState(
+        () => error =
+            'Selecciona una sucursal antes de preparar la organización.',
+      );
+      return;
+    }
+    final hospitalName = selected!['nombre'] as String;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => OrganizationPreparationScreen(
+          hospitalName: hospitalName,
+          empresaId: company!,
+          sucursalId: branch!,
+        ),
+      ),
+    );
   }
 
   Future<void> configureQr() async {
@@ -276,11 +357,14 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
 
   Future<void> chooseBranch(String id) async {
     await action(() async {
-      final rows = await repo.rows('usuarios_sucursales', empresaId: company);
+      final rows = baseSchema
+          ? ownBranches
+          : await repo.rows('usuarios_sucursales', empresaId: company);
       final membership = rows
           .where(
             (r) =>
                 r['usuario_id'] == uid &&
+                r['empresa_id'] == company &&
                 r['sucursal_id'] == id &&
                 r['is_active'] == true,
           )
@@ -293,6 +377,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
         tipo: selected!['tipo'],
         rol: membership['rol'],
         administrador: admin,
+        consultaOnly: baseSchema,
+        clinicaDisponible: clinicEnabled,
+        empresaNombre: selected!['nombre'] as String?,
+        sucursalNombre:
+            branches.firstWhere((b) => b['id'] == id)['nombre'] as String?,
       );
       OrganizationRepository.current = ctx;
       ref.read(organizationContextProvider.notifier).state = ctx;
@@ -300,6 +389,19 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
       await ref.read(authProvider.notifier).loadCurrentUser();
       if (mounted) setState(() => branch = id);
     });
+    if (!mounted || error.isNotEmpty) return;
+    final ctx = OrganizationRepository.current;
+    if (ctx == null || ctx.administrador) return;
+    if (ctx.medico && ctx.clinicaDisponible) {
+      await Navigator.pushNamed(context, RouteNames.CLINIC_HOME);
+    } else if (ctx.agenda && ctx.clinicaDisponible) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const StaffAgendaScreen()),
+      );
+    } else if (ctx.warehouse) {
+      await Navigator.pushNamed(context, RouteNames.WAREHOUSE_HOME);
+    }
   }
 
   Future<void> createBranch() async {
@@ -494,10 +596,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final ctx = ref.watch(organizationContextProvider);
+    final contextSelection = ref.watch(organizationContextProvider);
+    final ctx = membershipsLoaded ? contextSelection : null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mi organización'),
+        title: Text(admin ? 'Panel Administrador' : 'Mi organización'),
         actions: [
           if (kDebugMode)
             IconButton(
@@ -556,6 +659,22 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                               const SizedBox(height: 16),
                               if (busy) const LinearProgressIndicator(),
                               if (error.isNotEmpty) Text(error),
+                              if (notice.isNotEmpty) Text(notice),
+                              if (ctx != null) Text('Perfil: ${ctx.nombreRol}'),
+                              if (invitationError.isNotEmpty)
+                                Text(invitationError),
+                              if (baseSchema && !clinicEnabled)
+                                const Text(
+                                  'Invitaciones y administración clínica avanzada pendientes de habilitar. '
+                                  'Puedes registrar tu empresa y consultar sus códigos QR.',
+                                ),
+                              if (!busy &&
+                                  (error.isNotEmpty ||
+                                      invitationError.isNotEmpty))
+                                TextButton(
+                                  onPressed: reload,
+                                  child: const Text('Reintentar carga'),
+                                ),
                               for (final i in invitations)
                                 Card(
                                   child: ListTile(
@@ -576,17 +695,29 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                     ),
                                   ),
                                 ),
-                              if (companies.isEmpty && !busy)
-                                const Text(
-                                  'No tienes membresías activas. Registra tu empresa o acepta una invitación.',
+                              if (membershipsLoaded &&
+                                  !busy &&
+                                  !members.any(
+                                    (m) =>
+                                        m['usuario_id'] == uid &&
+                                        m['is_active'] == true,
+                                  ))
+                                Text(
+                                  newAccount
+                                      ? 'No tienes membresías activas. Registra tu empresa o acepta una invitación.'
+                                      : 'No tienes membresías activas. Solicita al administrador que revise tu acceso.',
                                 ),
-                              FilledButton(
-                                onPressed: busy ? null : createCompany,
-                                child: const Text('Registrar mi empresa'),
-                              ),
-                              const Text(
-                                'El tipo de empresa es una clasificación; no acredita verificación legal. La membresía es independiente de una suscripción comercial.',
-                              ),
+                              if (newAccount)
+                                FilledButton(
+                                  onPressed: busy || !membershipsLoaded
+                                      ? null
+                                      : createCompany,
+                                  child: const Text('Registrar mi empresa'),
+                                ),
+                              if (newAccount)
+                                const Text(
+                                  'El tipo de empresa es una clasificación; no acredita verificación legal. La membresía es independiente de una suscripción comercial.',
+                                ),
                               DropdownButtonFormField<String>(
                                 key: ValueKey('empresa-$company'),
                                 initialValue: company,
@@ -652,6 +783,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                   },
                                 ),
                               if (admin) ...[
+                                FilledButton.icon(
+                                  onPressed: busy ? null : openPreparation,
+                                  icon: const Icon(Icons.settings_rounded),
+                                  label: const Text('Preparar organización'),
+                                ),
                                 TextButton.icon(
                                   onPressed: busy ? null : configureQr,
                                   icon: const Icon(Icons.qr_code),
@@ -737,24 +873,28 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                   'laboratorio',
                                 ].contains(selected?['tipo']))
                                   TextButton(
-                                    onPressed: busy ? null : enableSpecialty,
+                                    onPressed: busy || baseSchema
+                                        ? null
+                                        : enableSpecialty,
                                     child: const Text(
                                       'Habilitar especialidad por sede',
                                     ),
                                   ),
                                 TextButton(
-                                  onPressed: busy ? null : invite,
+                                  onPressed: busy || baseSchema ? null : invite,
                                   child: const Text('Invitar personal'),
                                 ),
                                 if (ctx?.salud == true)
                                   TextButton(
-                                    onPressed: busy ? null : assignPatient,
+                                    onPressed: busy || baseSchema
+                                        ? null
+                                        : assignPatient,
                                     child: const Text(
                                       'Asignar o revocar médico de paciente',
                                     ),
                                   ),
                                 TextButton(
-                                  onPressed: busy
+                                  onPressed: busy || baseSchema
                                       ? null
                                       : () => action(() async {
                                           final staff = await repo.rows(
@@ -794,7 +934,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                   ),
                                 ),
                               ],
-                              if (ctx?.medico == true)
+                              if (ctx?.medico == true && clinicEnabled)
                                 FilledButton(
                                   onPressed: () => Navigator.pushNamed(
                                     context,
@@ -804,7 +944,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                     'Mis pacientes y consultas',
                                   ),
                                 ),
-                              if (ctx?.rol == 'inventario')
+                              if (ctx?.warehouse == true)
                                 FilledButton(
                                   onPressed: () => Navigator.pushNamed(
                                     context,
@@ -812,7 +952,8 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                   ),
                                   child: const Text('Inventario'),
                                 ),
-                              if (ctx?.salud == true &&
+                              if (clinicEnabled &&
+                                  ctx?.salud == true &&
                                   (ctx?.rol == 'secretaria' || admin))
                                 FilledButton(
                                   onPressed: () => Navigator.push(

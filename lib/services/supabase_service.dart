@@ -35,6 +35,21 @@ class SupabaseService {
   Future<List<Patient>> getPatients() async {
     AppLogger.log('SUPABASE_SERVICE.getPatients() → tabla pacientes');
     final ctx = OrganizationRepository.context;
+    if (ctx.consultaOnly) {
+      final rows = await _client
+          .from('pacientes')
+          .select()
+          .eq('empresa_id', ctx.empresaId)
+          .eq('sucursal_id', ctx.sucursalId)
+          .match(
+            ctx.medico
+                ? {'medico_usuario_id': _client.auth.currentUser!.id}
+                : {},
+          )
+          .eq('is_active', true)
+          .order('nombre');
+      return rows.map(Patient.fromJson).toList();
+    }
     final assignments = await _client
         .from('paciente_medicos')
         .select('paciente_id')
@@ -58,10 +73,20 @@ class SupabaseService {
     final clean = query.trim();
     if (clean.isEmpty) return null;
     AppLogger.log('SUPABASE_SERVICE.findPatientByDpiOrExpediente($clean)');
+    final ctx = OrganizationRepository.context;
     final scoped = _client.from('pacientes');
     final expediente = await scoped
         .select()
         .eq('empresa_id', OrganizationRepository.context.empresaId)
+        .match(
+          ctx.consultaOnly
+              ? {
+                  'sucursal_id': ctx.sucursalId,
+                  if (ctx.medico)
+                    'medico_usuario_id': _client.auth.currentUser!.id,
+                }
+              : {},
+        )
         .eq('numero_expediente', clean)
         .limit(1);
     final rows = expediente.isNotEmpty
@@ -69,6 +94,15 @@ class SupabaseService {
         : await scoped
               .select()
               .eq('empresa_id', OrganizationRepository.context.empresaId)
+              .match(
+                ctx.consultaOnly
+                    ? {
+                        'sucursal_id': ctx.sucursalId,
+                        if (ctx.medico)
+                          'medico_usuario_id': _client.auth.currentUser!.id,
+                      }
+                    : {},
+              )
               .eq('dpi', clean)
               .limit(1);
     if (rows.isEmpty) return null;
@@ -81,22 +115,24 @@ class SupabaseService {
     );
     final payload = patient.toJson()..remove('id');
     final ctx = OrganizationRepository.context;
-    final result = await OrganizationRepository().operate(
-      'registrar_paciente',
-      {
-        'empresa_id': ctx.empresaId,
-        'sucursal_id': ctx.sucursalId,
-        'medico_usuario_id':
-            OrganizationRepository.registrationDoctor ??
-            _client.auth.currentUser!.id,
-        'paciente': payload,
-      },
-    );
+    final data = {
+      'empresa_id': ctx.empresaId,
+      'sucursal_id': ctx.sucursalId,
+      'medico_usuario_id':
+          OrganizationRepository.registrationDoctor ??
+          _client.auth.currentUser!.id,
+      'paciente': payload,
+    };
+    final result = ctx.consultaOnly
+        ? await _client.rpc('registrar_paciente', params: {'p_datos': data})
+        : await OrganizationRepository().operate('registrar_paciente', data);
     final rows = [result];
     if (rows.isEmpty) {
       throw Exception('No se pudo crear el paciente');
     }
-    final created = Patient.fromJson(rows.first);
+    final created = Patient.fromJson(
+      Map<String, dynamic>.from(rows.first as Map),
+    );
     await logClinicalAction(
       accion: 'REGISTRO_PACIENTE',
       entidad: 'pacientes',
@@ -162,6 +198,12 @@ class SupabaseService {
     );
     final payload = contacto.toJson()..remove('id');
     payload['empresa_id'] = OrganizationRepository.context.empresaId;
+    if (OrganizationRepository.context.consultaOnly) {
+      await _client
+          .from('contactos_emergencia')
+          .upsert(payload, onConflict: 'paciente_id');
+      return;
+    }
     await OrganizationRepository().operate('guardar_contacto', payload);
   }
 
@@ -173,6 +215,26 @@ class SupabaseService {
       'SUPABASE_SERVICE.getEspecialidades() → tabla especialidades',
     );
     final ctx = OrganizationRepository.context;
+    if (ctx.consultaOnly) {
+      final assignment = await _client
+          .from('usuarios_sucursales')
+          .select('especialidades')
+          .eq('empresa_id', ctx.empresaId)
+          .eq('sucursal_id', ctx.sucursalId)
+          .eq('usuario_id', _client.auth.currentUser!.id)
+          .eq('is_active', true)
+          .maybeSingle();
+      final ids = List<String>.from(
+        assignment?['especialidades'] as List? ?? [],
+      );
+      if (ids.isEmpty) return [];
+      final rows = await _client
+          .from('especialidades')
+          .select()
+          .inFilter('id', ids)
+          .order('nombre');
+      return rows.map(Especialidad.fromJson).toList();
+    }
     final enabled = await _client
         .from('sucursal_especialidades')
         .select('especialidad_id')
@@ -450,6 +512,12 @@ class SupabaseService {
   // INVENTARIO (WAREHOUSE)
   // ─────────────────────────────────────────
   Future<List<InventoryItem>> getInventoryItems() async {
+    if (OrganizationRepository.context.consultaOnly) {
+      final data = await OrganizationRepository().qrCatalog();
+      return (data['productos'] as List)
+          .map((r) => InventoryItem.fromJson(Map<String, dynamic>.from(r)))
+          .toList();
+    }
     AppLogger.log('SUPABASE_SERVICE.getInventoryItems() → tabla inventario');
     final rows = await _client
         .from('inventario')
@@ -501,11 +569,19 @@ class SupabaseService {
   // ESTANTERIAS
   // ─────────────────────────────────────────
   Future<List<Shelf>> getShelves() async {
+    if (OrganizationRepository.context.consultaOnly) {
+      final data = await OrganizationRepository().qrCatalog();
+      return (data['estanterias'] as List)
+          .map((r) => Shelf.fromJson(Map<String, dynamic>.from(r)))
+          .toList();
+    }
     AppLogger.log('SUPABASE_SERVICE.getShelves() → tabla estanterias');
+    final ctx = OrganizationRepository.context;
     final rows = await _client
         .from('estanterias')
         .select()
-        .eq('empresa_id', OrganizationRepository.context.empresaId)
+        .eq('empresa_id', ctx.empresaId)
+        .eq('sucursal_id', ctx.sucursalId)
         .order('codigo');
     return rows.map(Shelf.fromJson).toList();
   }
@@ -552,6 +628,12 @@ class SupabaseService {
   // LOTES
   // ─────────────────────────────────────────
   Future<List<ProductLot>> getLots() async {
+    if (OrganizationRepository.context.consultaOnly) {
+      final data = await OrganizationRepository().qrCatalog();
+      return (data['lotes'] as List)
+          .map((r) => ProductLot.fromJson(Map<String, dynamic>.from(r)))
+          .toList();
+    }
     AppLogger.log('SUPABASE_SERVICE.getLots() → tabla lotes');
     final rows = await _client
         .from('lotes')

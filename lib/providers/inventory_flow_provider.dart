@@ -22,6 +22,11 @@ import 'lot_provider.dart';
 // ╔════════════════════════╗
 // ║ PROVIDERS              ║
 // ╚════════════════════════╝
+final inventoryConsultationOnlyProvider = Provider<bool>((ref) {
+  if (kDebugMode && ref.watch(developmentRoleProvider) != null) return false;
+  return ref.watch(organizationContextProvider)?.consultaOnly == true;
+});
+
 final inventoryFlowRepositoryProvider = Provider<InventoryFlowRepository>((
   ref,
 ) {

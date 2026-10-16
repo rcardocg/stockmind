@@ -35,6 +35,8 @@ class InventoryFlowRepository {
     String action,
     Map<String, dynamic> data,
   ) async {
+    if (OrganizationRepository.context.consultaOnly)
+      throw StateError(OrganizationRepository.consultationNotice);
     AppLogger.log('Inventario: $action ($id)');
     final result = await _client.rpc(
       'inventario_operar',
@@ -50,6 +52,12 @@ class InventoryFlowRepository {
   }
 
   Future<Set<InventoryQrType>> qrTypes() async {
+    if (OrganizationRepository.context.consultaOnly) {
+      final data = await OrganizationRepository().qrCatalog();
+      return InventoryQrType.values
+          .where((t) => (data['qr_tipos'] as List).contains(t.key))
+          .toSet();
+    }
     final row = await _client
         .from('empresa')
         .select('qr_tipos')
@@ -82,12 +90,15 @@ class InventoryFlowRepository {
     final rows = await _client
         .from('audit_logs')
         .select()
+        .eq('empresa_id', OrganizationRepository.context.empresaId)
         .eq('operacion_id', id)
         .order('id_audit');
     return rows.map((r) => Map<String, dynamic>.from(r)).toList();
   }
 
   Future<List<Map<String, dynamic>>> rows(String table) async {
+    if (OrganizationRepository.context.consultaOnly)
+      throw StateError(OrganizationRepository.consultationNotice);
     // Explicit read allowlist, no arbitrary relation names from UI input.
     if (!const {
       'stock_inventario',

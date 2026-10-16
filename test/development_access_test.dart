@@ -126,6 +126,119 @@ void main() {
   );
 
   testWidgets(
+    'Formulario largo accesible con barra del sistema y teclado en móvil pequeño',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Entrar como WAREHOUSE'));
+      await tapVisible(tester, find.text('Registrar producto'));
+      final save = find.widgetWithText(FilledButton, 'Guardar producto');
+      await tester.scrollUntilVisible(
+        save,
+        250,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(save));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(save).bottom, lessThanOrEqualTo(606));
+      expect(save.hitTestable(), findsOneWidget);
+
+      final lastField = find.widgetWithText(
+        TextField,
+        'Criticidad clínica (1 a 5)',
+      );
+      await tester.ensureVisible(lastField);
+      await tester.tap(lastField);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      tester.view.padding = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(lastField);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(lastField).bottom, lessThanOrEqualTo(380));
+      await tester.enterText(lastField, '3');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(save).bottom, lessThanOrEqualTo(380));
+      expect(save.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(requests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Registro y diálogo de recepción permiten acceder a controles con teclado',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Crear una cuenta'));
+      final password = find.byType(TextField).last;
+      await tester.ensureVisible(password);
+      await tester.tap(password);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      tester.view.padding = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(password);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(password).bottom, lessThanOrEqualTo(400));
+      final register = find.widgetWithText(ElevatedButton, 'Registrarme');
+      await tester.ensureVisible(register);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(register).bottom, lessThanOrEqualTo(400));
+      expect(register.hitTestable(), findsOneWidget);
+
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.view.viewInsets = const FakeViewPadding();
+      tester.view.padding = const FakeViewPadding(bottom: 34);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Entrar como WAREHOUSE'));
+      await tapVisible(tester, find.text('Recibir productos'));
+      await tapVisible(tester, find.text('Recibir productos'));
+      final reason = find.widgetWithText(TextField, 'Motivo si no hay pedido');
+      await tester.ensureVisible(reason);
+      await tester.tap(reason);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+      tester.view.padding = const FakeViewPadding();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(reason);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(reason).bottom, lessThanOrEqualTo(400));
+      final save = find.widgetWithText(FilledButton, 'Guardar borrador');
+      expect(tester.getRect(save).bottom, lessThanOrEqualTo(400));
+      expect(save.hitTestable(), findsOneWidget);
+      await tapVisible(tester, find.text('Volver'));
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(requests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Sin elegir un perfil temporal las rutas siguen exigiendo sesión',
     (tester) async {
       await tester.pumpWidget(const ProviderScope(child: StockMindApp()));

@@ -50,7 +50,10 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
   @override
   Widget build(BuildContext context) {
     final inventoryAsync = ref.watch(inventoryProvider);
-    final lotsAsync = ref.watch(inventoryFlowRowsProvider('stock_inventario'));
+    final consultationOnly = ref.watch(inventoryConsultationOnlyProvider);
+    final lotsAsync = consultationOnly
+        ? const AsyncData<List<Map<String, dynamic>>>([])
+        : ref.watch(inventoryFlowRowsProvider('stock_inventario'));
 
     return Scaffold(
       appBar: const CustomAppBar(
@@ -112,6 +115,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         await ref.read(inventoryProvider.notifier).refresh();
+        if (ref.read(inventoryConsultationOnlyProvider)) return;
         ref.invalidate(inventoryFlowRowsProvider('stock_inventario'));
         await ref.read(inventoryFlowRowsProvider('stock_inventario').future);
       },
@@ -157,6 +161,9 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                           ),
                         ),
                         child: InventoryCard(
+                          consultationOnly: ref.watch(
+                            inventoryConsultationOnlyProvider,
+                          ),
                           item: item,
                           onQr:
                               item.isActive &&

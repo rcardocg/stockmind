@@ -94,18 +94,31 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
           qr.type == InventoryQrType.lote &&
           record['revision_pendiente'] == true;
       final enabled = (data['qr_tipos'] as List).contains(qr.type.key);
+      final consultationOnly = data['solo_consulta'] == true;
+      final recordedLots = List<Map<String, dynamic>>.from(
+        data['lotes'] as List? ?? [],
+      );
       final description = <String>[
         if (qr.type == InventoryQrType.lote) productName(record['id_producto']),
         if (qr.type == InventoryQrType.lote)
-          'Vencimiento: ${record['fecha_vencimiento'] ?? 'No aplica'}',
+          'Vencimiento: ${record['fecha_vencimiento'] ?? (consultationOnly ? 'No registrado' : 'No aplica')}',
         if (legacy) 'Pendiente de revisión histórica; no representa existencias operativas.',
         if (qr.type == InventoryQrType.lote && record['bloqueado'] == true)
           'Lote bloqueado',
-        if (qr.type == InventoryQrType.estanteria) ...[
+        if (qr.type == InventoryQrType.estanteria && !consultationOnly) ...[
           'Capacidad: ${record['capacidad'] ?? 'Sin medir'}',
           'Condiciones: ${(record['condiciones'] as List? ?? []).join(', ')}',
         ],
-        if (positions.isEmpty) 'Sin existencias visibles para tus permisos.',
+        if (consultationOnly) OrganizationRepository.consultationNotice,
+        if (consultationOnly && recordedLots.isEmpty)
+          'Sin lotes asociados visibles.',
+        if (consultationOnly)
+          for (final lot in recordedLots)
+            '${productName(lot['id_producto'])} · Lote ${lot['numero_lote']}\n'
+                'Vence: ${lot['fecha_vencimiento'] ?? 'No registrado'} · Ubicación registrada: '
+                '${shelves.where((s) => s['id'] == lot['id_estanteria']).firstOrNull?['codigo'] ?? 'Sin ubicación registrada'}',
+        if (positions.isEmpty && !consultationOnly)
+          'Sin existencias visibles para tus permisos.',
         for (final s in positions)
           '${productName(s['producto_id'])} · ${location(s)} · ${s['cantidad']} ${s['unidad_base']} · Disponible: ${s['disponible']} · ${s['estado']}\nLote: ${s['numero_lote'] ?? 'No aplica'} · Vence: ${s['vencimiento'] ?? 'No aplica'}',
         if (!enabled) 'Etiqueta histórica: este tipo ya no está habilitado para nuevas operaciones QR.',
@@ -116,7 +129,11 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
         qr: qr,
         title: title,
         description: description,
-        operations: enabled && !legacy && record['bloqueado'] != true
+        operations:
+            !consultationOnly &&
+                enabled &&
+                !legacy &&
+                record['bloqueado'] != true
             ? {
                 'ingreso': 'Registrar ingreso',
                 'retiro': 'Registrar retiro',
@@ -159,6 +176,16 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
 
   Widget _selector(Map<String, String> records) {
     if (records.isEmpty) {
+      if (ref.read(inventoryConsultationOnlyProvider)) {
+        return Text(switch (_type) {
+          InventoryQrType.producto =>
+            'No hay productos registrados en esta empresa.',
+          InventoryQrType.lote =>
+            'No hay lotes asociados visibles en esta sucursal.',
+          InventoryQrType.estanteria =>
+            'No hay estanterías registradas en esta sucursal.',
+        }, style: AppTheme.supportingText);
+      }
       return Text(
         _type == InventoryQrType.producto
             ? 'No hay productos registrados. Crea uno en Productos.'
@@ -293,6 +320,12 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                             child: const Text(
                               'No se pudo cargar la configuración QR. Reintentar',
                             ),
+                          ),
+                        if (!types.isLoading &&
+                            !types.hasError &&
+                            enabled.isEmpty)
+                          const Text(
+                            'Configura los tipos QR desde Mi organización para generar etiquetas.',
                           ),
                         if (enabled.isNotEmpty)
                           Wrap(

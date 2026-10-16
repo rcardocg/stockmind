@@ -5,6 +5,7 @@ import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/inventory_flow_provider.dart';
+import '../../repositories/organization_repository.dart';
 import '../../widgets/custom_app_bar.dart';
 
 class WarehouseHomeScreen extends ConsumerWidget {
@@ -12,12 +13,17 @@ class WarehouseHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final receipts = ref.watch(inventoryFlowRowsProvider('recepciones'));
-    final transfers = ref.watch(inventoryFlowRowsProvider('traslados'));
-    final drafts = receipts.valueOrNull
+    final consultationOnly = ref.watch(inventoryConsultationOnlyProvider);
+    final receipts = consultationOnly
+        ? null
+        : ref.watch(inventoryFlowRowsProvider('recepciones'));
+    final transfers = consultationOnly
+        ? null
+        : ref.watch(inventoryFlowRowsProvider('traslados'));
+    final drafts = receipts?.valueOrNull
         ?.where((r) => r['estado'] == 'borrador')
         .length;
-    final inTransit = transfers.valueOrNull
+    final inTransit = transfers?.valueOrNull
         ?.where((t) => ['transito', 'parcial'].contains(t['estado']))
         .length;
     return Scaffold(
@@ -28,6 +34,7 @@ class WarehouseHomeScreen extends ConsumerWidget {
           child: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(inventoryFlowRowsProvider);
+              if (consultationOnly) return;
               await Future.wait([
                 ref.read(inventoryFlowRowsProvider('recepciones').future),
                 ref.read(inventoryFlowRowsProvider('traslados').future),
@@ -121,9 +128,11 @@ class WarehouseHomeScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (receipts.isLoading || transfers.isLoading)
+                if (consultationOnly)
+                  const Text(OrganizationRepository.consultationNotice),
+                if (receipts?.isLoading == true || transfers?.isLoading == true)
                   const LinearProgressIndicator(),
-                if (receipts.hasError || transfers.hasError)
+                if (receipts?.hasError == true || transfers?.hasError == true)
                   const ListTile(
                     leading: Icon(Icons.cloud_off_outlined),
                     title: Text('No se pudieron cargar los pendientes'),

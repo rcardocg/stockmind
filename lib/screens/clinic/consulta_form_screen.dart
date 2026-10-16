@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
 import '../../models/appointment_model.dart';
@@ -18,6 +19,7 @@ import '../../providers/consulta_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/especialidad_sections.dart';
+import '../../repositories/organization_repository.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / CLINIC       ║
@@ -30,6 +32,7 @@ class ConsultaFormParams {
   final Appointment? citaOrigen;
   final bool isEmergencia;
   final String? especialidadIdInicial;
+
   /// Cuando el módulo entra con scope (gine/emer), la FK queda fijada
   /// y el dropdown se bloquea para no fugar pacientes a otras áreas.
   final bool bloquearEspecialidad;
@@ -110,6 +113,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   late final TextEditingController _fcfCtrl;
   DateTime? _fpp;
   bool _showGinecologia = false;
+  Map<String, dynamic>? _templateDefinition;
+  int? _templateVersion;
+  final Map<String, dynamic> _templateValues = {};
 
   // Resultado
   String _resultado = 'alta'; // 'alta', 'seguimiento', 'derivacion'
@@ -128,29 +134,44 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
 
     _tipoConsulta = c?.tipoConsulta ?? (p.isEmergencia ? 'emergencia' : 'cita');
     _fechaConsulta = c?.fechaConsulta ?? DateTime.now();
-    _selectedEspecialidadId = c?.especialidadId ??
+    _selectedEspecialidadId =
+        c?.especialidadId ??
         p.especialidadIdInicial ??
         p.citaOrigen?.especialidadId;
 
     _ubicacionCtrl = TextEditingController(
-        text: c?.ubicacion ?? p.ubicacionInicial ?? '');
+      text: c?.ubicacion ?? p.ubicacionInicial ?? '',
+    );
     _paCtrl = TextEditingController(
-        text: c?.presionArterial ?? p.presionArterialInicial ?? '');
+      text: c?.presionArterial ?? p.presionArterialInicial ?? '',
+    );
     _fcCtrl = TextEditingController(
-        text: (c?.frecuenciaCardiaca ?? p.frecuenciaCardiacaInicial)?.toString() ?? '');
+      text:
+          (c?.frecuenciaCardiaca ?? p.frecuenciaCardiacaInicial)?.toString() ??
+          '',
+    );
     _tempCtrl = TextEditingController(
-        text: (c?.temperatura ?? p.temperaturaInicial)?.toString() ?? '');
+      text: (c?.temperatura ?? p.temperaturaInicial)?.toString() ?? '',
+    );
     _pesoCtrl = TextEditingController(
-        text: (c?.peso ?? p.pesoInicial)?.toString() ?? '');
+      text: (c?.peso ?? p.pesoInicial)?.toString() ?? '',
+    );
     _altCtrl = TextEditingController(
-        text: (c?.altura ?? p.alturaInicial)?.toString() ?? '');
+      text: (c?.altura ?? p.alturaInicial)?.toString() ?? '',
+    );
 
     _quejaCtrl = TextEditingController(
-        text: c?.quejaPrincipal ?? p.quejaPrincipalInicial ?? p.citaOrigen?.motivo ?? '');
+      text:
+          c?.quejaPrincipal ??
+          p.quejaPrincipalInicial ??
+          p.citaOrigen?.motivo ??
+          '',
+    );
     _antecedentesCtrl = TextEditingController(text: c?.antecedentes ?? '');
     _alergiasCtrl = TextEditingController(text: c?.alergias ?? '');
-    _medicamentosCtrl =
-        TextEditingController(text: c?.medicamentosActuales ?? '');
+    _medicamentosCtrl = TextEditingController(
+      text: c?.medicamentosActuales ?? '',
+    );
 
     _dxCtrl = TextEditingController(text: c?.diagnostico ?? '');
     _ttoCtrl = TextEditingController(text: c?.tratamiento ?? '');
@@ -167,7 +188,8 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     _fpp = c?.fpp;
 
     // Si ya tiene algún dato ginecológico, abrir sección
-    if (c != null && (c.g != null || c.fpp != null || c.alturaUterina != null)) {
+    if (c != null &&
+        (c.g != null || c.fpp != null || c.alturaUterina != null)) {
       _showGinecologia = true;
     }
 
@@ -175,6 +197,56 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     _fechaSeguimiento = c?.fechaSeguimiento;
     _derivadoAEspecialidadId = c?.derivadoAEspecialidadId;
     _esEmergenciaConfirmada = c?.esEmergenciaConfirmada ?? p.isEmergencia;
+    _templateValues.addAll(c?.datosAdicionales ?? const {});
+    if (c?.plantillaSnapshot != null) {
+      _templateDefinition = c!.plantillaSnapshot;
+      _templateVersion = c.plantillaVersion;
+    } else if (_selectedEspecialidadId != null) {
+      Future.microtask(() => _loadTemplate(_selectedEspecialidadId!));
+    }
+  }
+
+  Future<void> _loadTemplate(String especialidadId) async {
+    if (_isEditing && _templateDefinition != null) return;
+    try {
+      final ctx = OrganizationRepository.context;
+      final dynamic template;
+      if (ctx.consultaOnly) {
+        template = await Supabase.instance.client.rpc(
+          'plantilla_clinica',
+          params: {
+            'p_empresa_id': ctx.empresaId,
+            'p_sucursal_id': ctx.sucursalId,
+            'p_especialidad_id': especialidadId,
+          },
+        );
+      } else {
+        final rows = await Supabase.instance.client
+            .from('sucursal_especialidades')
+            .select('consulta_plantillas(id,version,definicion)')
+            .eq('empresa_id', ctx.empresaId)
+            .eq('sucursal_id', ctx.sucursalId)
+            .eq('especialidad_id', especialidadId)
+            .eq('is_active', true)
+            .limit(1);
+        template = rows.isEmpty ? null : rows.first['consulta_plantillas'];
+      }
+      if (!mounted || _selectedEspecialidadId != especialidadId) return;
+      setState(() {
+        _templateDefinition = template == null
+            ? null
+            : Map<String, dynamic>.from(template['definicion'] as Map);
+        _templateVersion = template?['version'] as int?;
+        _templateValues.clear();
+      });
+    } catch (_) {
+      if (mounted && _selectedEspecialidadId == especialidadId) {
+        setState(() {
+          _templateDefinition = null;
+          _templateVersion = null;
+        });
+      }
+    }
   }
 
   @override
@@ -221,7 +293,8 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   Future<void> _pickFechaSeguimiento() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _fechaSeguimiento ?? DateTime.now().add(const Duration(days: 7)),
+      initialDate:
+          _fechaSeguimiento ?? DateTime.now().add(const Duration(days: 7)),
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
       helpText: 'Fecha de cita de seguimiento',
@@ -251,10 +324,14 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     }
 
     if (_resultado == 'derivacion' &&
-        (_derivadoAEspecialidadId == null || _derivadoAEspecialidadId!.isEmpty)) {
+        (_derivadoAEspecialidadId == null ||
+            _derivadoAEspecialidadId!.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Selecciona la especialidad de destino para la derivación.')),
+          content: Text(
+            'Selecciona la especialidad de destino para la derivación.',
+          ),
+        ),
       );
       return;
     }
@@ -262,7 +339,8 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     if (_resultado == 'seguimiento' && _fechaSeguimiento == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Especifica la fecha para el seguimiento médico.')),
+          content: Text('Especifica la fecha para el seguimiento médico.'),
+        ),
       );
       return;
     }
@@ -276,22 +354,30 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
       // Slot por especialidad (enum): gine empaqueta sus claves en
       // datos_adicionales; emer/general guardan solo el núcleo.
       final tipo = _tipoActual();
-      final Map<String, dynamic> datosAdicionales = {};
-      if (tipo == EspecialidadTipo.ginecologia) {
-        datosAdicionales.addAll(packGineDatos(
-          g: _gCtrl.text,
-          p: _pCtrl.text,
-          a: _aCtrl.text,
-          c: _cCtrl.text,
-          fpp: _fpp,
-          ur: _urCtrl.text,
-          alturaUterina: _auCtrl.text,
-          frecuenciaFetal: _fcfCtrl.text,
-        ));
+      final Map<String, dynamic> datosAdicionales = {
+        if (_templateDefinition != null)
+          for (final entry in _templateValues.entries)
+            if (entry.value != null && entry.value.toString().trim().isNotEmpty)
+              entry.key: entry.value,
+      };
+      if (_templateDefinition == null && tipo == EspecialidadTipo.ginecologia) {
+        datosAdicionales.addAll(
+          packGineDatos(
+            g: _gCtrl.text,
+            p: _pCtrl.text,
+            a: _aCtrl.text,
+            c: _cCtrl.text,
+            fpp: _fpp,
+            ur: _urCtrl.text,
+            alturaUterina: _auCtrl.text,
+            frecuenciaFetal: _fcfCtrl.text,
+          ),
+        );
       }
 
       final consulta = Consulta(
-        id: widget.params.consultaOriginal?.id ??
+        id:
+            widget.params.consultaOriginal?.id ??
             'pending-${DateTime.now().microsecondsSinceEpoch}',
         pacienteId: widget.params.patient.id,
         especialidadId: _selectedEspecialidadId!,
@@ -311,16 +397,21 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
         tratamiento: _emptyToNull(_ttoCtrl.text),
         observaciones: _emptyToNull(_obsCtrl.text),
         datosAdicionales: datosAdicionales.isEmpty ? null : datosAdicionales,
+        plantillaVersion: _templateVersion,
         requiereSeguimiento: _resultado == 'seguimiento',
-        fechaSeguimiento: _resultado == 'seguimiento' ? _fechaSeguimiento : null,
+        fechaSeguimiento: _resultado == 'seguimiento'
+            ? _fechaSeguimiento
+            : null,
         esEmergenciaConfirmada: _esEmergenciaConfirmada,
         resultado: _resultado,
-        derivadoAEspecialidadId:
-            _resultado == 'derivacion' ? _derivadoAEspecialidadId : null,
+        derivadoAEspecialidadId: _resultado == 'derivacion'
+            ? _derivadoAEspecialidadId
+            : null,
       );
 
-      final notifier =
-          ref.read(consultasProvider(widget.params.patient.id).notifier);
+      final notifier = ref.read(
+        consultasProvider(widget.params.patient.id).notifier,
+      );
 
       if (_isEditing) {
         await notifier.updateConsulta(consulta);
@@ -342,10 +433,13 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             especialidadId: _selectedEspecialidadId!,
             fechaCita: _fechaSeguimiento!,
             horaCita: '09:00:00',
-            motivo: 'Seguimiento de consulta del ${_fechaConsulta.day}/${_fechaConsulta.month}/${_fechaConsulta.year}',
+            motivo:
+                'Seguimiento de consulta del ${_fechaConsulta.day}/${_fechaConsulta.month}/${_fechaConsulta.year}',
             estado: 'pendiente',
           );
-          await ref.read(appointmentsProvider.notifier).addAppointment(nuevaCita);
+          await ref
+              .read(appointmentsProvider.notifier)
+              .addAppointment(nuevaCita);
         }
       }
 
@@ -353,9 +447,11 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: AppTheme.success,
-            content: Text(_isEditing
-                ? 'Consulta médica actualizada exitosamente'
-                : 'Atención médica finalizada y registrada correctamente'),
+            content: Text(
+              _isEditing
+                  ? 'Consulta médica actualizada exitosamente'
+                  : 'Atención médica finalizada y registrada correctamente',
+            ),
           ),
         );
         Navigator.pop(context, true);
@@ -406,7 +502,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
         title: Text(
           _isEditing
               ? 'Editar Consulta'
-              : (isEmergencia ? 'Atención de Emergencia' : 'Atención Médica / Consulta'),
+              : (isEmergencia
+                    ? 'Atención de Emergencia'
+                    : 'Atención Médica / Consulta'),
         ),
       ),
       body: Form(
@@ -422,12 +520,15 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                 child: Row(
                   children: [
                     CircleAvatar(
-                      backgroundColor:
-                          isEmergencia ? AppTheme.error : AppTheme.primary,
+                      backgroundColor: isEmergencia
+                          ? AppTheme.error
+                          : AppTheme.primary,
                       foregroundColor: Colors.white,
-                      child: Icon(isEmergencia
-                          ? Icons.emergency_rounded
-                          : Icons.person_rounded),
+                      child: Icon(
+                        isEmergencia
+                            ? Icons.emergency_rounded
+                            : Icons.person_rounded,
+                      ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -437,22 +538,27 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                           Text(
                             widget.params.patient.nombre,
                             style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 16),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                           Text(
                             'Expediente: ${widget.params.patient.numeroExpediente}'
                             '${widget.params.patient.tipoSangre != null ? ' · Tipo: ${widget.params.patient.tipoSangre}' : ''}',
                             style: const TextStyle(
-                                fontSize: 13, color: AppTheme.textSecondary),
+                              fontSize: 13,
+                              color: AppTheme.textSecondary,
+                            ),
                           ),
                           if (widget.params.citaOrigen != null) ...[
                             const SizedBox(height: 2),
                             Text(
                               'Cita programada vinculada: ${widget.params.citaOrigen!.fechaCita.day}/${widget.params.citaOrigen!.fechaCita.month} ${widget.params.citaOrigen!.horaCita}',
                               style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppTheme.primary),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.primary,
+                              ),
                             ),
                           ],
                         ],
@@ -469,9 +575,12 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               loading: () => const LinearProgressIndicator(),
               error: (e, _) => Text('Error al cargar especialidades: $e'),
               data: (especialidades) {
-                if (_selectedEspecialidadId == null && especialidades.isNotEmpty) {
+                if (_selectedEspecialidadId == null &&
+                    especialidades.isNotEmpty) {
                   // Si es emergencia, buscar especialidad marcada como tal
-                  final emg = especialidades.where((e) => e.esEmergencia).toList();
+                  final emg = especialidades
+                      .where((e) => e.esEmergencia)
+                      .toList();
                   if (isEmergencia && emg.isNotEmpty) {
                     _selectedEspecialidadId = emg.first.id;
                   } else {
@@ -488,32 +597,37 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                     isDense: true,
                   ),
                   items: especialidades
-                      .map((e) => DropdownMenuItem(
-                            value: e.id,
-                            child: Text(e.nombre),
-                          ))
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.id,
+                          child: Text(e.nombre),
+                        ),
+                      )
                       .toList(),
                   onChanged: bloqueada
                       ? null
                       : (v) => setState(() {
-                            _selectedEspecialidadId = v;
-                            // Al cambiar de especialidad, colapsar gine si ya no aplica
-                            // (los controllers se conservan pero no se guardan).
-                            final lista = ref
-                                    .read(especialidadesProvider)
-                                    .valueOrNull ??
-                                const [];
-                            var sigueGine = false;
-                            for (final e in lista) {
-                              if (e.id == v) {
-                                sigueGine =
-                                    tipoDeEspecialidad(e) ==
-                                        EspecialidadTipo.ginecologia;
-                                break;
-                              }
+                          _selectedEspecialidadId = v;
+                          _templateDefinition = null;
+                          _templateVersion = null;
+                          _templateValues.clear();
+                          // Al cambiar de especialidad, colapsar gine si ya no aplica
+                          // (los controllers se conservan pero no se guardan).
+                          final lista =
+                              ref.read(especialidadesProvider).valueOrNull ??
+                              const [];
+                          var sigueGine = false;
+                          for (final e in lista) {
+                            if (e.id == v) {
+                              sigueGine =
+                                  tipoDeEspecialidad(e) ==
+                                  EspecialidadTipo.ginecologia;
+                              break;
                             }
-                            if (!sigueGine) _showGinecologia = false;
-                          }),
+                          }
+                          if (!sigueGine) _showGinecologia = false;
+                          if (v != null) _loadTemplate(v);
+                        }),
                   validator: (v) =>
                       v == null ? 'Selecciona una especialidad' : null,
                 );
@@ -523,7 +637,8 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             TextFormField(
               controller: _ubicacionCtrl,
               decoration: const InputDecoration(
-                labelText: 'Ubicación / Habitación / Cuarto / Cama del Paciente',
+                labelText:
+                    'Ubicación / Habitación / Cuarto / Cama del Paciente',
                 hintText: 'Ej. Cuarto 204, Cama 3, Box Urgencias A',
                 prefixIcon: Icon(Icons.meeting_room_outlined),
                 border: OutlineInputBorder(),
@@ -532,7 +647,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             ),
 
             // SECCIÓN 1: Signos Vitales / Triaje
-            _sectionHeader('Signos Vitales y Triaje', Icons.monitor_heart_outlined),
+            _sectionHeader(
+              'Signos Vitales y Triaje',
+              Icons.monitor_heart_outlined,
+            ),
             Row(
               children: [
                 Expanded(
@@ -566,7 +684,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                 ),
               ],
@@ -582,7 +702,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -594,7 +716,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                       border: OutlineInputBorder(),
                       isDense: true,
                     ),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                 ),
               ],
@@ -614,7 +738,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             ),
 
             // SECCIÓN 2: Anamnesis
-            _sectionHeader('Antecedentes y Alergias', Icons.history_edu_rounded),
+            _sectionHeader(
+              'Antecedentes y Alergias',
+              Icons.history_edu_rounded,
+            ),
             TextFormField(
               controller: _antecedentesCtrl,
               decoration: const InputDecoration(
@@ -652,7 +779,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             ),
 
             // SECCIÓN 3: Diagnóstico y Tratamiento
-            _sectionHeader('Diagnóstico y Tratamiento', Icons.medical_services_rounded),
+            _sectionHeader(
+              'Diagnóstico y Tratamiento',
+              Icons.medical_services_rounded,
+            ),
             TextFormField(
               controller: _dxCtrl,
               decoration: const InputDecoration(
@@ -692,18 +822,45 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             // SECCIÓN 4: Slot por Especialidad (enum).
             // El esqueleto es único; cada tipo monta su sección dedicada.
             const SizedBox(height: 12),
-            if (tipoSel == EspecialidadTipo.ginecologia) ...[
+            if ((_templateDefinition?['fields'] as List?)?.isNotEmpty ==
+                true) ...[
+              ExpansionTile(
+                initiallyExpanded: true,
+                leading: const Icon(
+                  Icons.description_outlined,
+                  color: AppTheme.primary,
+                ),
+                title: Text(
+                  'Formulario de ${nombreEspSeleccionada ?? 'especialidad'}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                children: [
+                  DynamicSpecialtySection(
+                    definition: _templateDefinition!,
+                    values: _templateValues,
+                    onChanged: (key, value) => _templateValues[key] = value,
+                  ),
+                ],
+              ),
+            ] else if (tipoSel == EspecialidadTipo.ginecologia) ...[
               ExpansionTile(
                 initiallyExpanded: _showGinecologia,
                 onExpansionChanged: (expanded) =>
                     setState(() => _showGinecologia = expanded),
-                leading: const Icon(Icons.pregnant_woman_rounded,
-                    color: AppTheme.primary),
+                leading: const Icon(
+                  Icons.pregnant_woman_rounded,
+                  color: AppTheme.primary,
+                ),
                 title: Text(
                   'Variables de Ginecología / Obstetricia'
                   '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
-                  style:
-                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 children: [
                   GineExtraSection(
@@ -724,17 +881,19 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                 initiallyExpanded: _showGinecologia,
                 onExpansionChanged: (expanded) =>
                     setState(() => _showGinecologia = expanded),
-                leading: const Icon(Icons.emergency_rounded,
-                    color: AppTheme.error),
+                leading: const Icon(
+                  Icons.emergency_rounded,
+                  color: AppTheme.error,
+                ),
                 title: Text(
                   'Variables de Emergencia'
                   '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
-                  style:
-                      const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-                children: const [
-                  EmergenciaExtraSection(),
-                ],
+                children: const [EmergenciaExtraSection()],
               ),
             ] else ...[
               Card(
@@ -743,8 +902,11 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                   padding: const EdgeInsets.all(12.0),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline_rounded,
-                          size: 20, color: AppTheme.textSecondary),
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 20,
+                        color: AppTheme.textSecondary,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -752,7 +914,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                               ? '"$nombreEspSeleccionada" usa el formato general. Cada especialidad ve solo sus propios campos por FK.'
                               : 'Esta especialidad usa el formato general.',
                           style: const TextStyle(
-                              fontSize: 12, color: AppTheme.textSecondary),
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -762,7 +926,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
             ],
 
             // SECCIÓN 5: Resultado Clínico (Alta / Seguimiento / Derivación)
-            _sectionHeader('Resultado de la Atención', Icons.assignment_turned_in_rounded),
+            _sectionHeader(
+              'Resultado de la Atención',
+              Icons.assignment_turned_in_rounded,
+            ),
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(
@@ -799,7 +966,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                     children: [
                       const Text(
                         'Programación de Seguimiento',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       InkWell(
@@ -810,28 +980,33 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                             border: OutlineInputBorder(),
                             isDense: true,
                           ),
-                          child: Text(_fechaSeguimiento == null
-                              ? 'Toca para seleccionar fecha…'
-                              : '${_fechaSeguimiento!.day}/${_fechaSeguimiento!.month}/${_fechaSeguimiento!.year}'),
+                          child: Text(
+                            _fechaSeguimiento == null
+                                ? 'Toca para seleccionar fecha…'
+                                : '${_fechaSeguimiento!.day}/${_fechaSeguimiento!.month}/${_fechaSeguimiento!.year}',
+                          ),
                         ),
                       ),
                       CheckboxListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                            isEmergencia
-                                ? 'Solo registrar fecha de control (sin cita)'
-                                : 'Agendar cita de control automáticamente',
-                            style: const TextStyle(fontSize: 13)),
+                          isEmergencia
+                              ? 'Solo registrar fecha de control (sin cita)'
+                              : 'Agendar cita de control automáticamente',
+                          style: const TextStyle(fontSize: 13),
+                        ),
                         subtitle: Text(
-                            isEmergencia
-                                ? 'Emergencia no maneja citas en agenda.'
-                                : 'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
-                            style: const TextStyle(fontSize: 11)),
+                          isEmergencia
+                              ? 'Emergencia no maneja citas en agenda.'
+                              : 'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
+                          style: const TextStyle(fontSize: 11),
+                        ),
                         value: isEmergencia ? false : _crearCitaSeguimiento,
                         onChanged: isEmergencia
                             ? null
                             : (v) => setState(
-                                () => _crearCitaSeguimiento = v ?? true),
+                                () => _crearCitaSeguimiento = v ?? true,
+                              ),
                       ),
                     ],
                   ),
@@ -847,7 +1022,10 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                     children: [
                       const Text(
                         'Destino de Derivación',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       especialidadesAsync.when(
@@ -865,14 +1043,17 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                               isDense: true,
                             ),
                             items: disponibles
-                                .map((e) => DropdownMenuItem(
-                                      value: e.id,
-                                      child: Text(e.nombre),
-                                    ))
+                                .map(
+                                  (e) => DropdownMenuItem(
+                                    value: e.id,
+                                    child: Text(e.nombre),
+                                  ),
+                                )
                                 .toList(),
                             onChanged: (v) =>
                                 setState(() => _derivadoAEspecialidadId = v),
-                            validator: (v) => _resultado == 'derivacion' && v == null
+                            validator: (v) =>
+                                _resultado == 'derivacion' && v == null
                                 ? 'Selecciona la especialidad de destino'
                                 : null,
                           );
@@ -897,7 +1078,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               onPressed: _isSaving ? null : _guardarConsulta,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: isEmergencia ? AppTheme.error : AppTheme.primary,
+                backgroundColor: isEmergencia
+                    ? AppTheme.error
+                    : AppTheme.primary,
               ),
               icon: _isSaving
                   ? const SizedBox(
@@ -912,7 +1095,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               label: Text(
                 _isSaving
                     ? 'Guardando atención…'
-                    : (_isEditing ? 'Guardar Cambios' : 'Finalizar y Registrar Atención'),
+                    : (_isEditing
+                          ? 'Guardar Cambios'
+                          : 'Finalizar y Registrar Atención'),
                 style: const TextStyle(fontSize: 16),
               ),
             ),

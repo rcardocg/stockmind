@@ -43,6 +43,31 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
 
   Future<void> load() async {
     try {
+      if (ctx.consultaOnly) {
+        final data = Map<String, dynamic>.from(
+          await repo.client.rpc(
+            'agenda_clinica',
+            params: {
+              'p_empresa_id': ctx.empresaId,
+              'p_sucursal_id': ctx.sucursalId,
+            },
+          ) as Map,
+        );
+        if (!mounted) return;
+        setState(() {
+          doctors = List<Map<String, dynamic>>.from(data['medicos'] as List);
+          patients = List<Map<String, dynamic>>.from(data['pacientes'] as List);
+          assignments = List<Map<String, dynamic>>.from(
+            data['asignaciones'] as List,
+          );
+          specialties = List<Map<String, dynamic>>.from(
+            data['especialidades'] as List,
+          );
+          appointments = List<Map<String, dynamic>>.from(data['citas'] as List);
+          busy = false;
+        });
+        return;
+      }
       final d = await repo.client.rpc(
         'directorio_medicos',
         params: {
