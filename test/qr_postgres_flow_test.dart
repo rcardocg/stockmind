@@ -187,7 +187,11 @@ void main() {
       );
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox());
-        await tester.runAsync(() => Supabase.instance.dispose());
+        debugPrint('[QR-PG] disposing Supabase');
+        await tester.runAsync(
+          () => Supabase.instance.dispose().timeout(const Duration(seconds: 8)),
+        );
+        debugPrint('[QR-PG] disposed');
         OrganizationRepository.current = null;
       });
       final token =
@@ -298,20 +302,36 @@ void main() {
           });
           await tester.pump(const Duration(milliseconds: 20));
         }
-        await tester.pumpAndSettle();
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
       }
 
       await settleDatabase();
       await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       await tester.tap(find.textContaining('UI-LOTE-$suffix').last);
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       await tester.tap(find.text('Generar etiqueta QR'));
       await settleDatabase();
       expect(find.text(qr.value), findsOneWidget);
       expect(requests.contains('/rest/v1/rpc/consultar_qr'), isTrue);
       await tester.tap(find.text('Cerrar'));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       late String before;
       await tester.runAsync(() async {
         before = await sql(
@@ -320,7 +340,11 @@ void main() {
         );
       });
       await tester.tap(find.text('Leer etiqueta QR'));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       await tester.enterText(find.byType(TextField), qr.value);
       await tester.tap(find.text('Leer código'));
       await settleDatabase();
@@ -350,9 +374,17 @@ void main() {
             matching: find.byType(DropdownButtonFormField<String>),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
         await tester.tap(find.text(option).last);
-        await tester.pumpAndSettle();
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 5),
+        );
       }
 
       await select('Origen', 'ORIGEN');
@@ -366,7 +398,11 @@ void main() {
         'Retiro confirmado UI',
       );
       await tester.tap(find.text('Confirmar salida'));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 5),
+      );
       expect(find.text('Confirmar operación de inventario'), findsOneWidget);
       await tester.runAsync(() async {
         expect(
@@ -377,8 +413,11 @@ void main() {
         );
       });
       await tester.tap(find.text('Confirmar operación'));
+      debugPrint('[QR-PG] confirmation sent');
       await settleDatabase();
+      debugPrint('[QR-PG] UI settled after withdrawal');
       await tester.runAsync(() async {
+        debugPrint('[QR-PG] checking committed balance');
         expect(
           await sql(
             "select sum(cantidad) from stock_inventario where producto_id=${quote(product.id)}",
@@ -398,11 +437,13 @@ void main() {
           ),
           't',
         );
+        debugPrint('[QR-PG] checking fresh QR lookup');
         expect(
           (await repository.resolveQr(qr))['existencias'][0]['cantidad'],
           2,
         );
       });
+      debugPrint('[QR-PG] all assertions completed');
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

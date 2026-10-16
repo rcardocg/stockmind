@@ -30,7 +30,7 @@ La sesión necesita una membresía activa de inventario en la empresa/sucursal s
 8. En el resultado, seleccionar **Registrar retiro**. Debe abrir **Registrar salida**, con el producto y lote fijados. Elegir A y la existencia del lote, cantidad **2** y motivo. Pulsar **Confirmar salida**: debe aparecer un resumen y el stock aún debe ser 10. Pulsar **Confirmar operación**: deben quedar **8**, y existir un único movimiento de consumo con auditoría del usuario, fecha y cambios. Cancelar el resumen debe dejar el stock intacto.
 9. Volver a consultar el mismo QR: debe mostrar 8, conservando el mismo identificador. Recargar la app y consultar otra vez: el resultado debe seguir siendo 8.
 
-**Si no aparece Registrar salida en el paso 8, detenerse allí.** Anotar el mensaje mostrado, el rol/contexto seleccionado y los últimos mensajes de la consola. No repetir confirmaciones ni avanzar a traslados para intentar resolverlo. El último ajuste de carga de ese formulario queda pendiente de validación manual.
+**Si no aparece Registrar salida en el paso 8, detenerse allí.** Anotar el mensaje mostrado, el rol/contexto seleccionado y los últimos mensajes de la consola. No repetir confirmaciones ni avanzar a traslados para intentar resolverlo. La prueba integrada ya abrió ese formulario; si falla en otro entorno, revisar el mensaje y el contexto antes de avanzar.
 
 ## Segundo recorrido: traslado y escaneo combinado
 
@@ -52,7 +52,9 @@ Solo después de completar el retiro:
 
 ## Estado de verificación y pruebas opcionales
 
-Antes de detener las ejecuciones por consumo de memoria: pasaron la suite general (31 pruebas, una integración optativa omitida), 13 pruebas QR aisladas y las pruebas PostgreSQL de identidad, configuración, autorización, retiros idempotentes, traslados y auditoría. La prueba de widgets conectada a PostgreSQL no completó la apertura del formulario de retiro. Se ajustó esa carga para reutilizar las existencias del resolvedor; este último ajuste no se volvió a ejecutar. No se comprobó cámara física, impresora ni despliegue remoto. No considerar validado el recorrido completo hasta terminar la prueba manual anterior.
+Verificación del 2026-10-16: el reintento integrado pasó en **16 segundos**, con un solo trabajador Flutter y PostgreSQL temporal con memoria reducida. Verificó servicios reales de registro y recepción, generación determinista, lectura manual, apertura del retiro específico por lote, resumen sin escritura anticipada, confirmación, saldo de 4 a 2, un único movimiento y auditoría del usuario con valores antes/después. Una nueva consulta al mismo QR devolvió el saldo persistido. El transporte HTTP se adapta a PostgreSQL local mediante psql; no reemplaza una prueba contra PostgREST/Supabase remoto ni la cámara física.
+
+También pasaron las pruebas SQL de configuración por empresa, permisos, lectura sin escrituras, compatibilidad histórica, retiros idempotentes, traslados y auditoría, junto con la regresión existente de organización. La suite general había pasado previamente (31 pruebas, una integración optativa omitida); no se repitió completa en este reintento. Las esperas de widgets se limitaron a 5 segundos y la liberación del cliente a 8; se conserva el límite exterior de 90 segundos que termina el grupo de procesos si no concluye. Cámara física, impresora y despliegue remoto siguen pendientes de prueba manual. El servidor temporal se detuvo al finalizar.
 
 Para ejecutar una prueba pequeña por tu cuenta, cerrando primero la app:
 
