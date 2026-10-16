@@ -11,8 +11,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../models/shelf_model.dart';
+import '../../models/inventory_qr.dart';
 import '../../providers/shelf_provider.dart';
 import '../../widgets/custom_app_bar.dart';
+import 'inventory_qr_screen.dart';
+import '../../providers/inventory_flow_provider.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / WAREHOUSE    ║
@@ -34,60 +37,83 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
   // ╔═══════════════════════════════════════╗
   // ║ MÉTODOS DE NEGOCIO
   // ╚═══════════════════════════════════════╝
-  Future<void> _openAddDialog() async {
-    final controller = TextEditingController();
-    final code = await showDialog<String>(
+  Future<void> _openAddDialog({Shelf? shelf}) async {
+    final code = TextEditingController(text: shelf?.codigo);
+    final capacity = TextEditingController(text: shelf?.capacidad?.toString());
+    final conditions = TextEditingController(
+      text: shelf?.condiciones.join(', '),
+    );
+    final result = await showDialog<Shelf>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nueva Estantería'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'Código',
-            hintText: 'Ej. EST-A-01',
-            border: OutlineInputBorder(),
-            isDense: true,
+        title: Text(shelf == null ? 'Nueva ubicación' : 'Configurar ubicación'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: code,
+                decoration: const InputDecoration(labelText: 'Código'),
+              ),
+              TextField(
+                controller: capacity,
+                decoration: const InputDecoration(
+                  labelText:
+                      'Capacidad (misma unidad que espacio de productos)',
+                ),
+              ),
+              TextField(
+                controller: conditions,
+                decoration: const InputDecoration(
+                  labelText: 'Condiciones disponibles (separadas por coma)',
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
+            child: const Text('Volver'),
           ),
           FilledButton(
             onPressed: () {
-              if (controller.text.trim().isEmpty) return;
-              Navigator.pop(ctx, controller.text.trim());
+              if (code.text.trim().isEmpty) return;
+              Navigator.pop(
+                ctx,
+                Shelf(
+                  id: shelf?.id ?? 'pending',
+                  codigo: code.text.trim(),
+                  capacidad: double.tryParse(capacity.text),
+                  condiciones: conditions.text
+                      .split(',')
+                      .map((v) => v.trim())
+                      .where((v) => v.isNotEmpty)
+                      .toList(),
+                  isActive: shelf?.isActive ?? true,
+                ),
+              );
             },
             child: const Text('Guardar'),
           ),
         ],
       ),
     );
-    controller.dispose();
-    if (code == null || code.isEmpty) return;
-
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    code.dispose();
+    capacity.dispose();
+    conditions.dispose();
+    if (result == null) return;
     try {
-      await ref.read(shelvesProvider.notifier).addShelf(
-            Shelf(
-              // El id se ignora en el insert (lo genera Postgres); placeholder para el assert del modelo.
-              id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
-              codigo: code,
-            ),
-          );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Estantería registrada')),
-        );
+      if (shelf == null) {
+        await ref.read(shelvesProvider.notifier).addShelf(result);
+      } else {
+        await ref.read(shelvesProvider.notifier).updateShelf(result);
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo registrar: $e')),
-        );
-      }
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
     }
   }
 
@@ -95,10 +121,10 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Eliminar estantería'),
+        title: const Text('Desactivar ubicación'),
         content: Text(
-          '¿Seguro que deseas eliminar la estantería ${shelf.codigo}?\n\n'
-          'Atención: no se podrá eliminar si tiene lotes asignados.',
+          '¿Seguro que deseas desactivar la ubicación ${shelf.codigo}?\n\n'
+          'Primero traslade todas sus existencias.',
         ),
         actions: [
           TextButton(
@@ -107,10 +133,8 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppTheme.error,
-            ),
-            child: const Text('Eliminar'),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+            child: const Text('Desactivar'),
           ),
         ],
       ),
@@ -120,15 +144,14 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
     try {
       await ref.read(shelvesProvider.notifier).deleteShelf(shelf.id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Estantería eliminada')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Ubicación desactivada')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo eliminar: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('No se pudo eliminar: $e')));
       }
     }
   }
@@ -146,7 +169,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         role: UserRole.WAREHOUSE,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: _openAddDialog,
+        onPressed: () => _openAddDialog(),
         tooltip: 'Nueva estantería',
         child: const Icon(Icons.add_rounded),
       ),
@@ -176,6 +199,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
                   itemBuilder: (context, index) => _ShelfCard(
                     shelf: shelves[index],
                     onDelete: () => _confirmDelete(shelves[index]),
+                    onEdit: () => _openAddDialog(shelf: shelves[index]),
                   ),
                 ),
         ),
@@ -185,17 +209,19 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 }
 
 /// Tarjeta visual de una estantería del almacén.
-class _ShelfCard extends StatelessWidget {
+class _ShelfCard extends ConsumerWidget {
   final Shelf shelf;
   final VoidCallback onDelete;
+  final VoidCallback onEdit;
 
   const _ShelfCard({
     required this.shelf,
     required this.onDelete,
+    required this.onEdit,
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       shape: RoundedRectangleBorder(
@@ -219,18 +245,48 @@ class _ShelfCard extends StatelessWidget {
             ),
           ),
           subtitle: Text(
-            shelf.isActive ? 'Activa' : 'Inactiva',
+            '${shelf.isActive ? 'Activa' : 'Inactiva'} · Capacidad: ${shelf.capacidad ?? 'Sin medir'}\n${shelf.condiciones.isEmpty ? 'Sin condiciones especiales' : shelf.condiciones.join(', ')}',
             style: TextStyle(
               fontSize: 12,
               color: shelf.isActive ? AppTheme.success : AppTheme.textMuted,
             ),
           ),
-          trailing: IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.delete_outline_rounded, size: 20),
-            color: AppTheme.error,
-            tooltip: 'Eliminar estantería',
-            onPressed: onDelete,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Configurar ubicación',
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: 'Ver QR de la estantería',
+                icon: const Icon(Icons.qr_code),
+                onPressed:
+                    !shelf.isActive ||
+                        !(ref.watch(inventoryQrTypesProvider).valueOrNull ?? {})
+                            .contains(InventoryQrType.estanteria)
+                    ? null
+                    : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => InventoryQrScreen(
+                            initialQr: InventoryQr(
+                              type: InventoryQrType.estanteria,
+                              id: shelf.id,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                color: AppTheme.error,
+                tooltip: 'Desactivar ubicación',
+                onPressed: onDelete,
+              ),
+            ],
           ),
         ),
       ),

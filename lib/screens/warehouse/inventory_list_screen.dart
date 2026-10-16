@@ -6,14 +6,18 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+
+import '../../models/inventory_qr.dart';
+import 'inventory_qr_screen.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/enums.dart';
 import '../../models/inventory_item_model.dart';
-import '../../models/product_lot_model.dart';
+import '../../providers/inventory_flow_provider.dart';
+import 'register_product_screen.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/inventory_provider.dart';
-import '../../providers/lot_provider.dart';
 import '../../widgets/custom_app_bar.dart';
 import '../../widgets/inventory_card.dart';
 
@@ -46,7 +50,7 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
   @override
   Widget build(BuildContext context) {
     final inventoryAsync = ref.watch(inventoryProvider);
-    final lotsAsync = ref.watch(lotsProvider);
+    final lotsAsync = ref.watch(inventoryFlowRowsProvider('stock_inventario'));
 
     return Scaffold(
       appBar: const CustomAppBar(
@@ -87,11 +91,14 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
     );
   }
 
-  Widget _buildContent(List<InventoryItem> items, List<ProductLot> lots) {
+  Widget _buildContent(
+    List<InventoryItem> items,
+    List<Map<String, dynamic>> lots,
+  ) {
     // Agrupa los lotes por producto para derivar stock y vencimiento.
-    final grouped = <String, List<ProductLot>>{};
+    final grouped = <String, List<Map<String, dynamic>>>{};
     for (final lot in lots) {
-      grouped.putIfAbsent(lot.idProducto, () => []).add(lot);
+      grouped.putIfAbsent(lot['producto_id'] as String, () => []).add(lot);
     }
 
     final filtered = items.where((item) {
@@ -105,7 +112,8 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
     return RefreshIndicator(
       onRefresh: () async {
         await ref.read(inventoryProvider.notifier).refresh();
-        await ref.read(lotsProvider.notifier).refresh();
+        ref.invalidate(inventoryFlowRowsProvider('stock_inventario'));
+        await ref.read(inventoryFlowRowsProvider('stock_inventario').future);
       },
       child: Column(
         children: [
@@ -130,18 +138,56 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
                       final item = filtered[index];
                       final lotsOf = grouped[item.id] ?? const [];
                       final dates = lotsOf
-                          .map((l) => l.fechaVencimiento)
+                          .where((l) => (l['disponible'] as num) > 0)
+                          .map(
+                            (l) => DateTime.tryParse(
+                              l['vencimiento'] as String? ?? '',
+                            ),
+                          )
                           .whereType<DateTime>()
                           .toList();
                       final nearest = dates.isEmpty
                           ? null
-                          : dates.reduce(
-                              (a, b) => a.isBefore(b) ? a : b,
-                            );
-                      return InventoryCard(
-                        item: item,
-                        lotCount: lotsOf.length,
-                        nearestExpiry: nearest,
+                          : dates.reduce((a, b) => a.isBefore(b) ? a : b);
+                      return InkWell(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => RegisterProductScreen(item: item),
+                          ),
+                        ),
+                        child: InventoryCard(
+                          item: item,
+                          onQr:
+                              item.isActive &&
+                                  (ref
+                                              .watch(inventoryQrTypesProvider)
+                                              .valueOrNull ??
+                                          {})
+                                      .contains(InventoryQrType.producto)
+                              ? () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => InventoryQrScreen(
+                                      initialQr: InventoryQr(
+                                        type: InventoryQrType.producto,
+                                        id: item.id,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          lotCount: lotsOf
+                              .map((l) => l['lote_id'])
+                              .whereType<String>()
+                              .toSet()
+                              .length,
+                          available: lotsOf.fold<num>(
+                            0,
+                            (sum, l) => sum + (l['disponible'] as num),
+                          ),
+                          nearestExpiry: nearest,
+                        ),
                       );
                     },
                   ),

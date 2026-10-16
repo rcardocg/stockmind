@@ -17,6 +17,7 @@ import '../repositories/patient_repository.dart';
 import '../repositories/shelf_repository.dart';
 import '../services/auth_service.dart';
 import '../services/supabase_service.dart';
+import '../repositories/organization_repository.dart';
 
 // ╔════════════════════════╗
 // ║ PROVIDERS / STATE      ║
@@ -24,6 +25,7 @@ import '../services/supabase_service.dart';
 
 /// Cliente Supabase (instancia única global).
 final supabaseServiceProvider = Provider<SupabaseService>((ref) {
+  ref.watch(organizationContextProvider);
   return SupabaseService();
 });
 
@@ -52,15 +54,11 @@ final inventoryRepositoryProvider = Provider<InventoryRepository>((ref) {
 });
 
 final shelfRepositoryProvider = Provider<ShelfRepository>((ref) {
-  return ShelfRepository(
-    supabaseService: ref.watch(supabaseServiceProvider),
-  );
+  return ShelfRepository(supabaseService: ref.watch(supabaseServiceProvider));
 });
 
 final lotRepositoryProvider = Provider<LotRepository>((ref) {
-  return LotRepository(
-    supabaseService: ref.watch(supabaseServiceProvider),
-  );
+  return LotRepository(supabaseService: ref.watch(supabaseServiceProvider));
 });
 
 final patientRepositoryProvider = Provider<PatientRepository>((ref) {
@@ -74,5 +72,7 @@ final appointmentRepositoryProvider = Provider<AppointmentRepository>((ref) {
 });
 
 final consultaRepositoryProvider = Provider<ConsultaRepository>((ref) {
-  return ConsultaRepository(supabaseService: ref.watch(supabaseServiceProvider));
+  return ConsultaRepository(
+    supabaseService: ref.watch(supabaseServiceProvider),
+  );
 });

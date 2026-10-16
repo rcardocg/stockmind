@@ -1,0 +1,233 @@
+import 'dart:convert';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:stockmind/repositories/organization_repository.dart';
+
+import 'support/auth_storage.dart';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stockmind/config/theme.dart';
+import 'package:stockmind/models/inventory_item_model.dart';
+import 'package:stockmind/models/product_lot_model.dart';
+import 'package:stockmind/models/shelf_model.dart';
+import 'package:stockmind/navigation/app_router.dart';
+import 'package:stockmind/providers/inventory_flow_provider.dart';
+import 'package:stockmind/providers/inventory_provider.dart';
+import 'package:stockmind/providers/lot_provider.dart';
+import 'package:stockmind/providers/shelf_provider.dart';
+import 'package:stockmind/screens/warehouse/inventory_flow_screen.dart';
+import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
+
+class _Products extends InventoryNotifier {
+  @override
+  Future<List<InventoryItem>> build() async => [];
+}
+
+class _Lots extends LotNotifier {
+  @override
+  Future<List<ProductLot>> build() async => [];
+}
+
+class _Shelves extends ShelfNotifier {
+  @override
+  Future<List<Shelf>> build() async => [];
+}
+
+Future<void> _pump(
+  WidgetTester tester, {
+  Widget home = const WarehouseHomeScreen(),
+  Map<String, List<Map<String, dynamic>>> rows = const {},
+}) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        inventoryProvider.overrideWith(_Products.new),
+        lotsProvider.overrideWith(_Lots.new),
+        shelvesProvider.overrideWith(_Shelves.new),
+        inventoryFlowRowsProvider.overrideWith(
+          (ref, table) async => rows[table] ?? [],
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.lightTheme(),
+        home: home,
+        routes: AppRouter.routes,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() async {
+    await Supabase.initialize(
+      url: 'https://stockmind-test.local',
+      anonKey: 'local-test',
+      authOptions: FlutterAuthClientOptions(
+        localStorage: const EmptyLocalStorage(),
+        pkceAsyncStorage: MemoryAuthStorage(),
+        detectSessionInUri: false,
+        autoRefreshToken: false,
+      ),
+    );
+    final token = [
+      'header',
+      base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'exp': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+              }),
+            ),
+          )
+          .replaceAll('=', ''),
+      'signature',
+    ].join('.');
+    await Supabase.instance.client.auth.setInitialSession(
+      jsonEncode({
+        'access_token': token,
+        'refresh_token': 'local',
+        'token_type': 'bearer',
+        'expires_in': 3600,
+        'user': {
+          'id': '00000000-0000-4000-8000-000000000001',
+          'email': 'inventory@test.local',
+          'aud': 'authenticated',
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
+  });
+  setUp(() {
+    OrganizationRepository.current = const OrganizationContext(
+      empresaId: '00000000-0000-4000-8000-000000000010',
+      sucursalId: '00000000-0000-4000-8000-000000000011',
+      tipo: 'hospital',
+      rol: 'inventario',
+      administrador: false,
+    );
+  });
+  tearDown(() => OrganizationRepository.current = null);
+  tearDownAll(() async {
+    await Supabase.instance.dispose();
+  });
+  testWidgets('Las tareas del almacén abren la sección correspondiente', (
+    tester,
+  ) async {
+    await _pump(tester);
+    for (final task in {
+      'Recibir productos': 'Recibir → revisar → ubicar',
+      'Existencias y salidas': 'Existencias por ubicación',
+      'Trasladar productos': 'Preparar → despachar → recibir',
+      'Consultar historial': 'Sin registros',
+      'Reponer inventario': 'Gestionar pedidos confirmados',
+    }.entries) {
+      await tester.scrollUntilVisible(
+        find.text(task.key),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text(task.key));
+      await tester.pumpAndSettle();
+      expect(find.text(task.value), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Flujo de inventario'), findsNothing);
+  });
+
+  testWidgets('Los pendientes separan borradores de traslados por recibir', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      rows: {
+        'recepciones': [
+          {'estado': 'borrador'},
+          {'estado': 'validada'},
+        ],
+        'traslados': [
+          {'estado': 'borrador'},
+          {'estado': 'transito'},
+          {'estado': 'parcial'},
+          {'estado': 'recibido'},
+        ],
+      },
+    );
+    expect(find.textContaining('1 borradores por revisar'), findsOneWidget);
+    expect(find.textContaining('2 por recibir'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Una recepción validada lleva a existencias sin volver a registrarla',
+    (tester) async {
+      await _pump(
+        tester,
+        home: const InventoryFlowScreen(),
+        rows: {
+          'recepciones': [
+            {'id': 'r1', 'estado': 'validada', 'proveedor': 'Proveedor A'},
+          ],
+        },
+      );
+      expect(find.text('Validar y ubicar'), findsNothing);
+      await tester.tap(find.text('Ver existencias'));
+      await tester.pumpAndSettle();
+      expect(find.text('Existencias por ubicación'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Existencias muestra disponibilidad y permite desplegar trazabilidad',
+    (tester) async {
+      await _pump(
+        tester,
+        home: const InventoryFlowScreen(initialTab: 1),
+        rows: {
+          'stock_inventario': [
+            {
+              'id': 'e1',
+              'producto_id': 'Producto A',
+              'ubicacion_id': null,
+              'cantidad': 10,
+              'disponible': 6,
+              'unidad_base': 'unidad',
+              'estado': 'disponible',
+              'numero_lote': 'L-1',
+              'lote_id': 'l1',
+              'proveedor': 'Proveedor A',
+              'recepcion_id': 'r1',
+              'costo_unitario': 2,
+            },
+          ],
+        },
+      );
+      expect(find.textContaining('Disponible: 6 de 10 unidad'), findsOneWidget);
+      expect(find.text('Origen y almacenamiento').hitTestable(), findsNothing);
+      await tester.tap(find.textContaining('Disponible: 6 de 10 unidad'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Origen y almacenamiento').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Recepción: r1'), findsOneWidget);
+      await tester.ensureVisible(
+        find.text('Reservar, revisar y otras acciones'),
+      );
+      await tester.tap(find.text('Reservar, revisar y otras acciones'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reservar').hitTestable(), findsOneWidget);
+      expect(find.text('Bloquear lote completo').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

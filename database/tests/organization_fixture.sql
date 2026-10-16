@@ -1,0 +1,33 @@
+-- Local test only: reproduces supplied schema (never apply to Supabase).
+\i database/tests/schema_fixture.sql
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+grant usage on schema auth to authenticated,anon;
+grant execute on function auth.uid(),auth.jwt() to authenticated,anon;
+create table empresa(id uuid primary key default gen_random_uuid(),numero bigint generated always as identity unique,codigo text generated always as ('EMP-'||numero::text) stored unique,nombre text not null check(length(btrim(nombre))>0),tipo text not null check(tipo in ('hospital','clinica','sanatorio','restaurante','laboratorio','otro')),is_active boolean not null default true,creado_en timestamptz default now());
+create table sucursales(id uuid primary key default gen_random_uuid(),empresa_id uuid not null references empresa,codigo text not null check(length(btrim(codigo))>0),nombre text not null check(length(btrim(nombre))>0),direccion text,departamento text,municipio text,is_active boolean not null default true,unique(empresa_id,id));
+create table usuarios_empresa(empresa_id uuid references empresa,usuario_id uuid references auth.users,rol text not null check(rol in ('administrador','miembro')),is_active boolean not null default true,primary key(empresa_id,usuario_id));
+create table usuarios_sucursales(empresa_id uuid,sucursal_id uuid,usuario_id uuid,rol text not null check(rol in ('administrador_sucursal','medico','secretaria','inventario','lector')),is_active boolean not null default true,primary key(empresa_id,sucursal_id,usuario_id),foreign key(empresa_id,sucursal_id) references sucursales(empresa_id,id),foreign key(empresa_id,usuario_id) references usuarios_empresa);
+create table pacientes(id uuid primary key default gen_random_uuid(),numero_expediente varchar unique,nombre varchar,email varchar,telefono varchar,fecha_nacimiento date,direccion text,tipo_sangre varchar,estado_civil varchar,profesion varchar,nit varchar,dpi varchar,seguro_compania varchar,seguro_poliza varchar,fecha_creacion timestamptz default now(),fecha_actualizacion timestamptz default now(),is_active bool default true,empresa_id uuid references empresa(id));
+create table contactos_emergencia(id uuid primary key default gen_random_uuid(),paciente_id uuid unique,nombre varchar,telefono varchar,tipo_sangre varchar,fecha_creacion timestamptz default now(),fecha_actualizacion timestamptz default now(),empresa_id uuid references empresa(id));
+create table especialidades(id uuid primary key default gen_random_uuid(),nombre varchar unique,es_emergencia bool default false,created_at timestamptz default now());
+create table consultas(id uuid primary key default gen_random_uuid(),paciente_id uuid,especialidad_id uuid,medico_id varchar,tipo_consulta varchar,fecha_consulta timestamptz,presion_arterial varchar,frecuencia_cardiaca int4,temperatura numeric,peso numeric,altura numeric,queja_principal text,antecedentes text,alergias text,medicamentos_actuales text,diagnostico text,tratamiento text,observaciones text,datos_adicionales jsonb,requiere_seguimiento bool default false,fecha_seguimiento date,es_emergencia_confirmada bool default false,resultado varchar,derivado_a_especialidad_id uuid,fecha_creacion timestamptz default now(),fecha_actualizacion timestamptz default now(),ubicacion text,empresa_id uuid references empresa(id),sucursal_id uuid references sucursales(id),medico_usuario_id uuid references auth.users(id));
+create table citas(id uuid primary key default gen_random_uuid(),paciente_id uuid,especialidad_id uuid,medico_id varchar,fecha_cita date,hora_cita time,motivo varchar,estado varchar default 'pendiente',consulta_id uuid,fecha_creacion timestamptz default now(),fecha_actualizacion timestamptz default now(),empresa_id uuid references empresa(id),sucursal_id uuid references sucursales(id),medico_usuario_id uuid references auth.users(id));
+create table lecturas_peso(id uuid primary key default gen_random_uuid(),estanteria_id uuid,inventario_id uuid,peso_gramos numeric,creado_en timestamptz,empresa_id uuid references empresa(id));
+alter table audit_logs add column empresa_id uuid references empresa(id);
+alter table estanterias add column empresa_id uuid references empresa(id);
+alter table movimientos_inventario add column empresa_id uuid references empresa(id);
+alter table inventario add column empresa_id uuid references empresa(id);
+alter table lotes add column empresa_id uuid references empresa(id);
+alter table audit_logs add column actor_usuario_id uuid;
+alter table estanterias add column sucursal_id uuid references sucursales(id);
+alter table consultas add foreign key(paciente_id) references pacientes(id);
+alter table citas add foreign key(paciente_id) references pacientes(id);
+alter table consultas add foreign key(especialidad_id) references especialidades(id);
+alter table citas add foreign key(especialidad_id) references especialidades(id);
+alter table citas add foreign key(consulta_id) references consultas(id);
+alter table contactos_emergencia add foreign key(paciente_id) references pacientes(id);
+alter table lecturas_peso add foreign key(estanteria_id) references estanterias(id);
+alter table lecturas_peso add foreign key(inventario_id) references inventario(id);
+insert into empresa(nombre,tipo) values('Sanatorio Hutatlan','sanatorio'),('Hospital rusbel','hospital');
+insert into auth.users values('00000000-0000-4000-8000-000000000001','test@mail.com',now());
+insert into pacientes(numero_expediente,nombre) values('LEGACY','Pendiente de asignación');

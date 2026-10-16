@@ -15,7 +15,6 @@ import '../models/inventory_item_model.dart';
 // ╚════════════════════════╝
 
 /// Umbral de días para considerar un lote próximo a vencer.
-const int _expiryWarningDays = 30;
 
 /// Componente visual para listar productos del catálogo de inventario.
 /// Muestra el stock como número de lotes asociados y una alerta de
@@ -23,6 +22,8 @@ const int _expiryWarningDays = 30;
 class InventoryCard extends StatelessWidget {
   final InventoryItem item;
   final int lotCount;
+  final num? available;
+  final VoidCallback? onQr;
 
   /// Fecha de vencimiento más próxima entre los lotes del producto.
   final DateTime? nearestExpiry;
@@ -32,6 +33,8 @@ class InventoryCard extends StatelessWidget {
     required this.item,
     required this.lotCount,
     this.nearestExpiry,
+    this.available,
+    this.onQr,
   });
 
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
@@ -53,7 +56,7 @@ class InventoryCard extends StatelessWidget {
         label: 'VENCIDO ${_fmtDate(exp)}',
       );
     }
-    if (days <= _expiryWarningDays) {
+    if (days <= item.diasAlerta) {
       return (
         background: AppTheme.warningSoft,
         foreground: AppTheme.warning,
@@ -120,7 +123,9 @@ class InventoryCard extends StatelessWidget {
                       _BadgeChip(
                         background: AppTheme.primarySoft,
                         foreground: AppTheme.primary,
-                        label: '$lotCount lote(s)',
+                        label: available == null
+                            ? '$lotCount lote(s) · Stock pendiente de verificar'
+                            : '$available ${item.unidadBase} disponibles',
                       ),
                       _BadgeChip(
                         background: expiry.background,
@@ -132,6 +137,12 @@ class InventoryCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (onQr != null)
+              IconButton(
+                onPressed: onQr,
+                icon: const Icon(Icons.qr_code),
+                tooltip: 'Ver QR del producto',
+              ),
           ],
         ),
       ),

@@ -1,195 +1,86 @@
-/// ═════════════════════════════════════════════
 /// FILE: login_screen.dart
-/// PURPOSE: Pantalla de inicio de sesión con Supabase Auth y redirección por rol
+/// PURPOSE: Supabase Auth: login, registro, confirmación y recuperación.
 /// STATUS: READY
-/// NEXT PHASE: Recuperación de contraseña y 2FA en Fase 3
-/// ═════════════════════════════════════════════
+library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
-import '../../models/enums.dart';
-import '../../navigation/app_router.dart';
-import '../../navigation/route_names.dart';
-import '../../providers/auth_provider.dart';
-import '../../utils/app_logger.dart';
-
-// ╔════════════════════════╗
-// ║ SCREENS / AUTH         ║
-// ╚════════════════════════╝
+import '../../repositories/organization_repository.dart';
+import '../organization/organization_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  /// ─────────────────────────────────────
-  /// SCREEN: LoginScreen
-  /// PURPOSE: Inicio de sesión y enrutamiento por rol
-  /// ROLE: PÚBLICO (Pre-login)
-  /// ─────────────────────────────────────
-  const LoginScreen({super.key});
-
+  const LoginScreen({super.key, this.registerInitially = false});
+  final bool registerInitially;
+  static bool recovering = false;
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  // ╔═══════════════════════════════════════╗
-  // ║ VARIABLES DE ESTADO
-  // ╚═══════════════════════════════════════╝
-  bool isLoading = false;
-  String errorMessage = '';
-
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _obscurePassword = true;
-
-  // ╔═══════════════════════════════════════╗
-  // ║ LIFECYCLE
-  // ╚═══════════════════════════════════════╝
+  final email = TextEditingController(), password = TextEditingController();
+  StreamSubscription<AuthState>? subscription;
+  bool register = false, busy = false, recovery = false;
+  bool obscurePassword = true;
+  String message = '';
+  static const redirect = String.fromEnvironment('AUTH_REDIRECT_URL');
+  SupabaseClient get client => Supabase.instance.client;
   @override
   void initState() {
     super.initState();
-    _restoreSession();
+    recovery = LoginScreen.recovering;
+    register = widget.registerInitially;
+    subscription = client.auth.onAuthStateChange.listen(
+      (event) {
+        if (!mounted) return;
+        if (event.event == AuthChangeEvent.signedOut) {
+          OrganizationRepository.current = null;
+          ref.read(organizationContextProvider.notifier).state = null;
+        }
+        setState(() {
+          if (event.event == AuthChangeEvent.passwordRecovery) {
+            recovery = true;
+            LoginScreen.recovering = true;
+          }
+        });
+      },
+      onError: (Object e) {
+        if (mounted) setState(() => message = '$e');
+      },
+    );
   }
 
   @override
   void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
+    subscription?.cancel();
+    email.dispose();
+    password.dispose();
     super.dispose();
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
-  Future<void> _restoreSession() async {
-    final notifier = ref.read(authProvider.notifier);
-    await notifier.loadCurrentUser();
-    final user = ref.read(authProvider);
-    if (!mounted || user == null) return;
-
-    AppLogger.log('LOGIN: sesión restaurada para ${user.email}');
-    Navigator.pushReplacementNamed(
-      context,
-      AppRouter.getHomeRouteForRole(user.role),
-    );
-  }
-
-  Future<void> _handleLogin() async {
-    FocusScope.of(context).unfocus();
+  Future<void> run(Future<void> Function() action) async {
     setState(() {
-      isLoading = true;
-      errorMessage = '';
+      busy = true;
+      message = '';
     });
-
     try {
-      final success = await ref
-          .read(authProvider.notifier)
-          .login(_emailController.text.trim(), _passwordController.text);
-
-      if (!mounted) return;
-
-      if (success) {
-        final role = ref.read(currentRoleProvider);
-        if (role == null) {
-          setState(() => errorMessage = 'No se pudo determinar el rol del usuario.');
-        } else {
-          Navigator.pushReplacementNamed(
-            context,
-            AppRouter.getHomeRouteForRole(role),
-          );
-        }
-      } else {
-        setState(() => errorMessage =
-            'Credenciales inválidas o cuenta inactiva. Verifica tus datos.');
-      }
+      await action();
     } catch (e) {
-      setState(() => errorMessage = 'Error al iniciar sesión: $e');
+      if (mounted) setState(() => message = '$e');
     } finally {
-      if (mounted) setState(() => isLoading = false);
+      if (mounted) setState(() => busy = false);
     }
   }
 
-  // ╔═══════════════════════════════════════╗
-  // ║ DEV LOGIN · NO TOCAR                  ║
-  // ╚═══════════════════════════════════════╝
-  // Entra sin Supabase Auth usando el rol seleccionado.
-  // NO TOCAR: se elimina cuando existan usuarios reales.
-  Future<void> _enterAsDev(UserRole role) async {
-    FocusScope.of(context).unfocus();
-    AppLogger.warning('LOGIN: acceso rápido de desarrollo como ${role.name}');
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
-
-    try {
-      await ref.read(authProvider.notifier).loginAsDev(role);
-      if (!mounted) return;
-
-      AppLogger.log('LOGIN: navegando al home de ${role.name} (DEV)');
-      Navigator.pushReplacementNamed(
-        context,
-        AppRouter.getHomeRouteForRole(role),
-      );
-    } catch (e) {
-      setState(() => errorMessage = 'Error al entrar: $e');
-    } finally {
-      if (mounted) setState(() => isLoading = false);
-    }
-  }
-
-  // ─────────────────────────────────────
-  // TEMPORAL (con permiso): accesos por módulo de especialidad.
-  // La FK se resuelve POST-login en ClinicHome (pre-login no hay sesión
-  // para leer `especialidades` por RLS). Revertir junto a DEV LOGIN.
-  // ─────────────────────────────────────
-  Future<void> _enterModuloEspecialidad(String scopeKey) async {
-    FocusScope.of(context).unfocus();
-    AppLogger.warning('LOGIN: acceso temporal a módulo $scopeKey (DEV)');
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
-
-    try {
-      await ref.read(authProvider.notifier).loginAsDev(UserRole.CLINIC);
-      if (!mounted) return;
-
-      Navigator.pushReplacementNamed(
-        context,
-        RouteNames.CLINIC_HOME,
-        arguments: {'scope': scopeKey},
-      );
-    } catch (e) {
-      setState(() => errorMessage = 'Error al entrar: $e');
-    } finally {
-      if (mounted) setState(() => isLoading = false);
-    }
-  }
-
-  void _handleForgotPassword() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Recuperar Contraseña'),
-        content: const Text(
-          'Se ha enviado una solicitud de restablecimiento.\n(Pendiente en Fase 3 con resetPassword de Supabase Auth)',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Aceptar'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ╔═══════════════════════════════════════╗
-  // ║ UI BUILD
-  // ╚═══════════════════════════════════════╝
   @override
   Widget build(BuildContext context) {
+    if (client.auth.currentSession != null && !recovery)
+      return const OrganizationScreen();
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -198,21 +89,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Card(
-                  elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: const BorderSide(color: AppTheme.borderSubtle),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(28.0),
+                    padding: const EdgeInsets.all(28),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Header
                         Center(
                           child: Column(
                             children: [
@@ -233,212 +122,172 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const Text(
                                 'StockMind',
                                 style: TextStyle(
-                                    fontSize: 26, fontWeight: FontWeight.bold),
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Gestión Modular de Almacén y Clínica',
-                                style: TextStyle(
-                                    color: AppTheme.textSecondary, fontSize: 13),
+                                recovery
+                                    ? 'Restablecer contraseña'
+                                    : register
+                                    ? 'Crear cuenta'
+                                    : 'Gestión Modular de Almacén y Clínica',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 13,
+                                ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 24),
-
-                        if (errorMessage.isNotEmpty) ...[
+                        if (!recovery)
+                          TextField(
+                            controller: email,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Correo electrónico',
+                              prefixIcon: Icon(Icons.email_outlined),
+                            ),
+                            autofillHints: const [AutofillHints.email],
+                          ),
+                        const SizedBox(height: 16),
+                        TextField(
+                          controller: password,
+                          obscureText: obscurePassword,
+                          decoration: InputDecoration(
+                            labelText: 'Contraseña',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              tooltip: obscurePassword
+                                  ? 'Mostrar contraseña'
+                                  : 'Ocultar contraseña',
+                              icon: Icon(
+                                obscurePassword
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () => setState(
+                                () => obscurePassword = !obscurePassword,
+                              ),
+                            ),
+                          ),
+                          autofillHints: [
+                            register
+                                ? AutofillHints.newPassword
+                                : AutofillHints.password,
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: busy
+                              ? null
+                              : () => run(() async {
+                                  if (recovery) {
+                                    await client.auth.updateUser(
+                                      UserAttributes(password: password.text),
+                                    );
+                                    if (mounted)
+                                      setState(() => recovery = false);
+                                    LoginScreen.recovering = false;
+                                  } else if (register) {
+                                    await client.auth.signUp(
+                                      email: email.text.trim(),
+                                      password: password.text,
+                                      emailRedirectTo: redirect.isEmpty
+                                          ? null
+                                          : redirect,
+                                    );
+                                    if (mounted)
+                                      setState(
+                                        () => message = 'Revisa tu correo y confirma la cuenta antes de iniciar sesión.',
+                                      );
+                                  } else {
+                                    await client.auth.signInWithPassword(
+                                      email: email.text.trim(),
+                                      password: password.text,
+                                    );
+                                  }
+                                }),
+                          child: Text(
+                            busy
+                                ? 'Procesando…'
+                                : recovery
+                                ? 'Guardar contraseña'
+                                : register
+                                ? 'Registrarme'
+                                : 'Iniciar sesión',
+                          ),
+                        ),
+                        if (!recovery)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => register = !register),
+                            child: Text(
+                              register ? 'Ya tengo cuenta' : 'Crear una cuenta',
+                            ),
+                          ),
+                        if (!recovery)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => run(() async {
+                                    await client.auth.resetPasswordForEmail(
+                                      email.text.trim(),
+                                      redirectTo:
+                                          (redirect.isNotEmpty || kIsWeb)
+                                          ? Uri.parse(
+                                                  redirect.isNotEmpty
+                                                      ? redirect
+                                                      : Uri.base.toString(),
+                                                )
+                                                .replace(
+                                                  fragment: '',
+                                                  queryParameters: {
+                                                    ...Uri.parse(
+                                                      redirect.isNotEmpty
+                                                          ? redirect
+                                                          : Uri.base.toString(),
+                                                    ).queryParameters,
+                                                    'stockmind_recovery': '1',
+                                                  },
+                                                )
+                                                .toString()
+                                          : null,
+                                    );
+                                    if (mounted)
+                                      setState(
+                                        () => message = 'Revisa tu correo para recuperar tu contraseña.',
+                                      );
+                                  }),
+                            child: const Text('Olvidé mi contraseña'),
+                          ),
+                        if (message.isNotEmpty) ...[
+                          const SizedBox(height: 16),
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppTheme.errorSoft,
+                              color: AppTheme.surfaceSecondary,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              errorMessage,
+                              message,
+                              semanticsLabel: message,
                               style: const TextStyle(
-                                  color: AppTheme.error, fontSize: 13),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-
-                      // Campos de inicio de sesión
-                      TextFormField(
-                        controller: _emailController,
-                        decoration: const InputDecoration(
-                          labelText: 'Correo Electrónico',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      const SizedBox(height: 16),
-
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _obscurePassword,
-                        decoration: InputDecoration(
-                          labelText: 'Contraseña',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            icon: Icon(
-                              _obscurePassword ? Icons.visibility_off : Icons.visibility,
-                            ),
-                            onPressed: () {
-                              setState(() => _obscurePassword = !_obscurePassword);
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: _handleForgotPassword,
-                          child: const Text('¿Olvidaste tu contraseña?'),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Botón Login
-                      ElevatedButton(
-                        onPressed: isLoading ? null : _handleLogin,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                        child: isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Text('Iniciar Sesión', style: TextStyle(fontSize: 16)),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Registro
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Text('¿No tienes cuenta?', style: TextStyle(fontSize: 13)),
-                          TextButton(
-                            onPressed: () => Navigator.pushNamed(context, RouteNames.SIGNUP),
-                            child: const Text('Regístrate', style: TextStyle(fontSize: 13)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // ╔═══════════════════════════════════════╗
-                      // ║ DEV LOGIN · NO TOCAR                  ║
-                      // ║ Acceso rápido por rol (sin Supabase)  ║
-                      // ╚═══════════════════════════════════════╝
-                      // NO TOCAR: enlaces de desarrollo para entrar sin
-                      // usuario creado en Supabase Auth. Quitar sólo cuando
-                      // existan usuarios reales para iniciar sesión.
-                      const Divider(color: AppTheme.borderSubtle),
-                      const SizedBox(height: 4),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.emergency_rounded,
-                              size: 14, color: AppTheme.warning),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'DEV LOGIN · NO TOCAR',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.8,
-                              color: AppTheme.warning,
+                                fontSize: 13,
+                                color: AppTheme.textPrimary,
+                              ),
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Acceso rápido sin iniciar sesión (sin credenciales).',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.CLINIC),
-                        icon: const Icon(Icons.local_hospital_outlined, size: 18),
-                        label: const Text('Entrar como CLINIC'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(color: AppTheme.primary),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.WAREHOUSE),
-                        icon: const Icon(Icons.warehouse_outlined, size: 18),
-                        label: const Text('Entrar como WAREHOUSE'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(color: AppTheme.primary),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: isLoading ? null : () => _enterAsDev(UserRole.ADMIN),
-                        icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
-                        label: const Text('Entrar como ADMIN'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.brandPurple,
-                          side: const BorderSide(color: AppTheme.brandPurple),
-                        ),
-                      ),
-                      // ─────────────────────────────────
-                      // TEMPORAL (con permiso) · Módulos por especialidad
-                      // Revertir junto a DEV LOGIN.
-                      // ─────────────────────────────────
-                      const SizedBox(height: 12),
-                      const Divider(color: AppTheme.borderSubtle),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'TEMPORAL · MÓDULOS POR ESPECIALIDAD',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.8,
-                          color: AppTheme.warning,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Cada módulo filtra pacientes, citas y consultas por su especialidad (FK).',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed:
-                            isLoading ? null : () => _enterModuloEspecialidad('gine'),
-                        icon: const Icon(Icons.pregnant_woman_rounded, size: 18),
-                        label: const Text('Módulo Clínico Ginecología'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(color: AppTheme.primary),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed:
-                            isLoading ? null : () => _enterModuloEspecialidad('emer'),
-                        icon: const Icon(Icons.emergency_rounded, size: 18),
-                        label: const Text('Módulo Clínico Emergencia'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.error,
-                          side: const BorderSide(color: AppTheme.error),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -446,7 +295,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 }

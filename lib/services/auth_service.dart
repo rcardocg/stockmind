@@ -8,6 +8,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 
 import '../models/user_model.dart';
+import '../models/enums.dart';
+import '../repositories/organization_repository.dart';
 import '../utils/app_logger.dart';
 
 // ╔════════════════════════╗
@@ -71,12 +73,7 @@ class SupabaseAuthService implements AuthService {
       return null;
     }
 
-    // La fila de profiles la crea el trigger; aquí aseguramos los datos.
-    await _client
-        .from('profiles')
-        .update({'first_name': firstName, 'last_name': lastName})
-        .eq('id', authUser.id);
-
+    if (response.session == null) return null;
     return _fetchProfile(authUser.id);
   }
 
@@ -96,18 +93,24 @@ class SupabaseAuthService implements AuthService {
     return _fetchProfile(session.user.id);
   }
 
-  /// Consulta el perfil del usuario en la tabla `profiles`.
+  /// Identidad de Auth; las membresías se cargan por separado.
   Future<User?> _fetchProfile(String userId) async {
     AppLogger.log('AUTH_SERVICE._fetchProfile($userId)');
-    final row = await _client
-        .from('profiles')
-        .select()
-        .eq('id', userId)
-        .maybeSingle();
-    if (row == null) {
-      AppLogger.warning('AUTH_SERVICE._fetchProfile($userId) → perfil no encontrado');
-      return null;
-    }
-    return User.fromJson(row);
+    final user = _client.auth.currentUser;
+    if (user == null || user.emailConfirmedAt == null) return null;
+    final ctx = OrganizationRepository.current;
+    return User(
+      id: user.id,
+      email: user.email!,
+      firstName: user.userMetadata?['first_name'] as String? ?? 'Usuario',
+      lastName: user.userMetadata?['last_name'] as String? ?? 'StockMind',
+      role: ctx?.rol == 'inventario'
+          ? UserRole.WAREHOUSE
+          : ctx?.medico == true
+          ? UserRole.CLINIC
+          : ctx?.administrador == true
+          ? UserRole.ADMIN
+          : UserRole.UNASSIGNED,
+    );
   }
 }

@@ -47,6 +47,12 @@ dependencies:
   # Calendario de citas médicas (agenda del módulo clínico)
   table_calendar: ^3.2.1
 
+  # Etiquetas QR de lotes/estanterías y lectura con cámara.
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.4.2
+  pdf: ^3.13.1
+  printing: ^5.15.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

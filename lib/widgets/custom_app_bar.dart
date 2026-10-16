@@ -7,6 +7,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../config/theme.dart';
 import '../models/enums.dart';
 import '../navigation/route_names.dart';
@@ -56,11 +57,18 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
         children: [
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           if (role != null)
             Text(
-              'ROL: ${role!.name}',
+              switch (role!) {
+                UserRole.ADMIN => 'Administración',
+                UserRole.UNASSIGNED => 'Seleccionar organización',
+                UserRole.WAREHOUSE => 'Almacén',
+                UserRole.CLINIC => 'Atención clínica',
+              },
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,

@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+
 import '../models/enums.dart';
 import '../models/especialidad_tipo.dart';
 import '../models/patient_model.dart';
@@ -22,11 +23,15 @@ import '../screens/clinic/emergency_screen.dart';
 import '../screens/clinic/patient_detail_screen.dart';
 import '../screens/clinic/patients_list_screen.dart';
 import '../screens/warehouse/inventory_list_screen.dart';
-import '../screens/warehouse/lots_screen.dart';
+import '../screens/warehouse/inventory_qr_screen.dart';
+import '../screens/warehouse/inventory_flow_screen.dart';
 import '../screens/warehouse/register_product_screen.dart';
 import '../screens/warehouse/shelves_screen.dart';
 import '../screens/warehouse/warehouse_home_screen.dart';
 import 'route_names.dart';
+import '../repositories/organization_repository.dart';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ╔════════════════════════╗
 // ║ ROUTER CONFIG          ║
@@ -38,8 +43,9 @@ class AppRouter {
   /// Retorna la ruta inicial post-login según el rol del usuario
   static String getHomeRouteForRole(UserRole role) {
     switch (role) {
+      case UserRole.UNASSIGNED:
       case UserRole.ADMIN:
-        return RouteNames.ADMIN_DASHBOARD;
+        return RouteNames.LOGIN;
       case UserRole.WAREHOUSE:
         return RouteNames.WAREHOUSE_HOME;
       case UserRole.CLINIC:
@@ -48,54 +54,87 @@ class AppRouter {
   }
 
   /// Mapa de rutas de la aplicación
-  static Map<String, WidgetBuilder> get routes => {
-        // Auth
-        RouteNames.LOGIN: (context) => const LoginScreen(),
-        RouteNames.SIGNUP: (context) => const SignupScreen(),
+  static Map<String, WidgetBuilder> get routes => _routes.map(
+    (name, builder) => MapEntry(name, (context) {
+      if (name == RouteNames.LOGIN || name == RouteNames.SIGNUP)
+        return builder(context);
+      final ctx = OrganizationRepository.current;
+      if (Supabase.instance.client.auth.currentSession == null || ctx == null)
+        return const LoginScreen();
+      final allowed = name.startsWith('/clinic/')
+          ? ctx.medico
+          : name.startsWith('/warehouse/')
+          ? ctx.rol == 'inventario'
+          : false;
+      if (!allowed)
+        return const Scaffold(
+          body: Center(
+            child: Text('Acceso no autorizado. Regrese a Mi organización.'),
+          ),
+        );
+      return builder(context);
+    }),
+  );
 
-        // Warehouse
-        RouteNames.WAREHOUSE_HOME: (context) => const WarehouseHomeScreen(),
-        RouteNames.INVENTORY_LIST: (context) => const InventoryListScreen(),
-        RouteNames.REGISTER_PRODUCT: (context) => const RegisterProductScreen(),
-        RouteNames.LOTS: (context) => const LotsScreen(),
-        RouteNames.SHELVES: (context) => const ShelvesScreen(),
+  static Map<String, WidgetBuilder> get _routes => {
+    // Auth
+    RouteNames.LOGIN: (context) => const LoginScreen(),
+    RouteNames.SIGNUP: (context) => const SignupScreen(),
 
-        // Clinic (con scope temporal por especialidad vía arguments)
-        RouteNames.CLINIC_HOME: (context) => ClinicHomeScreen(
-              scopeInicial: ClinicScope.fromArg(
-                  ModalRoute.of(context)?.settings.arguments),
-            ),
-        RouteNames.PATIENTS_LIST: (context) => PatientsListScreen(
-              scopeInicial: ClinicScope.fromArg(
-                  ModalRoute.of(context)?.settings.arguments),
-            ),
-        RouteNames.ADD_PATIENT: (context) => const AddPatientScreen(),
-        RouteNames.APPOINTMENTS: (context) => AppointmentsScreen(
-              scopeInicial: ClinicScope.fromArg(
-                  ModalRoute.of(context)?.settings.arguments),
-            ),
-        RouteNames.EMERGENCY: (context) => EmergencyScreen(
-              scopeInicial: ClinicScope.fromArg(
-                  ModalRoute.of(context)?.settings.arguments),
-            ),
-        RouteNames.PATIENT_DETAIL: (context) {
-          final args = ModalRoute.of(context)!.settings.arguments;
-          if (args is Map && args['patient'] is Patient) {
-            return PatientDetailScreen(
-              patient: args['patient'] as Patient,
-              scopeInicial: ClinicScope.fromArg(args),
-            );
-          }
-          return PatientDetailScreen(
-            patient: args as Patient,
-          );
-        },
+    // Warehouse
+    RouteNames.WAREHOUSE_HOME: (context) => const WarehouseHomeScreen(),
+    RouteNames.INVENTORY_LIST: (context) => const InventoryListScreen(),
+    RouteNames.REGISTER_PRODUCT: (context) => const RegisterProductScreen(),
+    RouteNames.LOTS: (context) => const InventoryFlowScreen(),
+    RouteNames.WAREHOUSE_STOCK: (context) =>
+        const InventoryFlowScreen(initialTab: 1),
+    RouteNames.WAREHOUSE_HISTORY: (context) =>
+        const InventoryFlowScreen(initialTab: 3),
+    RouteNames.WAREHOUSE_REPLENISHMENT: (context) =>
+        const InventoryFlowScreen(initialTab: 4),
+    RouteNames.SHELVES: (context) => const ShelvesScreen(),
+    RouteNames.INVENTORY_QR: (context) => const InventoryQrScreen(),
+    RouteNames.REGISTER_MOVEMENT: (context) =>
+        const InventoryFlowScreen(initialTab: 2),
 
-        // Admin
-        RouteNames.ADMIN_DASHBOARD: (context) => const AdminDashboardScreen(),
-        RouteNames.USERS_MANAGEMENT: (context) => const UsersManagementScreen(),
-        RouteNames.CLINICS_MANAGEMENT: (context) => const ClinicsManagementScreen(),
-        RouteNames.ESPECIALIDADES_MANAGEMENT: (context) =>
-            const EspecialidadesManagementScreen(),
-      };
+    // Clinic (con scope temporal por especialidad vía arguments)
+    RouteNames.CLINIC_HOME: (context) => ClinicHomeScreen(
+      scopeInicial: ClinicScope.fromArg(
+        ModalRoute.of(context)?.settings.arguments,
+      ),
+    ),
+    RouteNames.PATIENTS_LIST: (context) => PatientsListScreen(
+      scopeInicial: ClinicScope.fromArg(
+        ModalRoute.of(context)?.settings.arguments,
+      ),
+    ),
+    RouteNames.ADD_PATIENT: (context) => const AddPatientScreen(),
+    RouteNames.APPOINTMENTS: (context) => AppointmentsScreen(
+      scopeInicial: ClinicScope.fromArg(
+        ModalRoute.of(context)?.settings.arguments,
+      ),
+    ),
+    RouteNames.EMERGENCY: (context) => EmergencyScreen(
+      scopeInicial: ClinicScope.fromArg(
+        ModalRoute.of(context)?.settings.arguments,
+      ),
+    ),
+    RouteNames.PATIENT_DETAIL: (context) {
+      final args = ModalRoute.of(context)!.settings.arguments;
+      if (args is Map && args['patient'] is Patient) {
+        return PatientDetailScreen(
+          patient: args['patient'] as Patient,
+          scopeInicial: ClinicScope.fromArg(args),
+        );
+      }
+      return PatientDetailScreen(patient: args as Patient);
+    },
+
+    // Admin
+    RouteNames.ADMIN_DASHBOARD: (context) => const AdminDashboardScreen(),
+    RouteNames.USERS_MANAGEMENT: (context) => const UsersManagementScreen(),
+    RouteNames.CLINICS_MANAGEMENT: (context) => const ClinicsManagementScreen(),
+    RouteNames.ESPECIALIDADES_MANAGEMENT: (context) =>
+        const EspecialidadesManagementScreen(),
+  };
 }

@@ -11,6 +11,9 @@
 
 /// Roles de usuario con distintos niveles de acceso en la aplicación
 enum UserRole {
+  /// Sesión autenticada sin módulo seleccionado o sin membresía de módulo.
+  UNASSIGNED,
+
   /// Acceso total al sistema, gestión de usuarios y clínicas
   ADMIN,
 

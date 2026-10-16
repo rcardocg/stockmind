@@ -36,6 +36,15 @@ Sistema modular en Flutter para la gestión integral de inventario farmacéutico
 
 ## 2. Arquitectura
 
+### Revisión de arquitectura y usabilidad (octubre de 2026)
+
+- El flujo activo parte de `main.dart`, utiliza `navigation/app_router.dart` y las pantallas de `screens/`. Los providers de Riverpod enlazan repositorios y servicios; esta separación permite ajustar la interfaz sin cambiar reglas clínicas o de inventario.
+- `core/routes/` y `features/` conservan un flujo alternativo que no está conectado al punto de entrada actual. Conviene consolidarlo cuando se migre la navegación, evitando mantener dos implementaciones de autenticación.
+- `core/theme/app_theme.dart` es una reexportación de compatibilidad, no un segundo tema. La fuente visual sigue siendo `config/theme.dart`.
+- `AuthGuard` existe, pero el router activo no lo aplica. Su integración requiere una revisión específica de sesión y permisos; la selección de pantalla por rol no sustituye la autorización.
+- El README y algunas cabeceras describen módulos como pendientes aunque ya existen repositorios y servicios reales. Las restricciones de placeholders de `rules.md` también difieren de la integración actual: deben reconciliarse antes de ampliar el backend.
+- Ajustes de interfaz: roles legibles en español, accesos administrativos claros, ancho limitado en paneles de administración y almacén, acción principal de registro de producto, estados de carga/error del resumen y métricas clínicas en dos columnas en pantallas estrechas. Sin nuevas dependencias ni datos sintéticos.
+
 - **Clean Architecture** con estricta separación de responsabilidades:
   - **Models** → **Repositories** → **Services** → **UI (Screens & Widgets)**
 - Cada capa es independiente, desacoplada y fácilmente testeable.
@@ -269,6 +278,25 @@ El sistema contempla 3 perfiles principales:
 
 ## 8. Cómo Ejecutar (Supabase Cloud)
 
+### Etiquetas QR del almacén (MVP)
+
+- Abrir **Almacén → Etiquetas QR**, elegir lote o estantería, seleccionar un registro y pulsar **Generar etiqueta QR**. Las ubicaciones conservan su botón de etiqueta QR; los lotes se consultan desde Etiquetas QR.
+- **Leer etiqueta QR** permite activar la cámara o pegar el código completo. Un lector USB que actúe como teclado puede introducir el código y confirmar con Enter. La app valida el formato, consulta los registros disponibles y muestra sus datos; no guarda movimientos ni autorizaciones.
+- Formato: `stockmind:v1:lote:<uuid>` o `stockmind:v1:estanteria:<uuid>`. La ubicación y los responsables no se codifican en la etiqueta. **Copiar código** copia el texto, no la imagen; exportación e impresión quedan fuera de esta entrega.
+- Cámara: Android, iOS, macOS y web. En web requiere HTTPS o localhost y permiso del navegador. En Linux y Windows se ofrece entrada manual/USB. Se añadieron las declaraciones de permisos para Android, iOS y macOS.
+- El lector usa un controlador con `autoStart: false`: inicio, pausa y cierre se ejecutan en orden. Cerrar, volver atrás o aceptar una etiqueta espera el inicio pendiente y después llama a `stop()` y `dispose()` antes de abandonar la vista. Mientras espera se muestra **Cerrando cámara…**.
+- En web se selecciona temporalmente `WebBarcodeReader.zxingJs`: en `mobile_scanner` 7.4.2 el cierre de los lectores nativo/WASM deja las pistas de vídeo sin detener. El lector JS incluido llama a `reset()`, que detiene las pistas. Este lector descarga su biblioteca desde unpkg al primer uso; se podrá volver al modo automático cuando el paquete corrija la liberación de la cámara.
+- Dependencias: `qr_flutter` para generación y `mobile_scanner` para lectura. Las etiquetas se reutilizan en el flujo integrado. La migración de inventario amplía `movimientos_inventario` y restringe las escrituras a operaciones atómicas autenticadas.
+- Verificación aislada: `flutter test --no-pub test/inventory_qr_test.dart test/ui_usability_test.dart`. Incluye formato válido/inválido, generación, lectura manual, registros ausentes y fallos de consulta. La lectura física y los permisos deben verificarse en un dispositivo real.
+
+### Inventario integrado
+
+Abrir **Almacén → Recepciones** para guardar borradores, revisar requisitos y validar/ubicar. **Flujo de inventario** reúne almacenamiento, salidas, reservas, equipos, traslados, movimientos y reposición sobre una fuente común. Un traslado requiere despacho y confirmación de recepción, admite recepción parcial y conserva su historial al cancelar o resolver diferencias. El lector QR de destino se reutiliza en la preparación del traslado.
+
+La migración aditiva está en [`database/migrations/20261011_inventory_flow.sql`](database/migrations/20261011_inventory_flow.sql). Está probada en PostgreSQL temporal y **pendiente de aplicar en Supabase**. Se requieren roles `ADMIN`/`WAREHOUSE` en `app_metadata` de Auth, administrados por servidor. Los productos/lotes heredados quedan para revisión, sin inventar cantidades ni fechas.
+
+Diagnóstico, modelo, operaciones, autorización, pasos de migración, verificaciones y límites: [`docs/inventory-flow.md`](docs/inventory-flow.md).
+
 > Requisitos: tener un proyecto en **Supabase cloud** con el esquema clínico creado (tablas `pacientes`, `citas`, `consultas`, etc.) y un usuario con rol `CLINIC` en `profiles`.
 
 ```bash
@@ -280,11 +308,11 @@ flutter pub get
 flutter run
 ```
 
-Las tablas y los datos de prueba se administran desde el **SQL Editor / Table Editor** del proyecto cloud. No hay migraciones ni seed locales.
+El esquema clínico sigue administrándose en cloud. La integración de inventario incluye una migración local y pruebas aisladas bajo `database/tests`; la aplicación no inserta datos sintéticos.
 
 ## 9. Sobre el esquema de base de datos
 
-El esquema se define **directamente en el proyecto cloud** (no hay migraciones locales). El perfil **CLINIC** solo lee/modifica las tablas clínicas (`pacientes`, `contactos_emergencia`, `consultas`, `consulta_sintomas`, `archivos_consulta`, `citas`). La auditoría de cambios se registra en `audit_logs` y los módulos de warehouse/admin (junto con los datos de sensores) se completan en una fase posterior.
+El esquema clínico se define en cloud; el esquema actual documentado está en `db.md` y la ampliación de inventario está versionada bajo `database/migrations`. El perfil **CLINIC** solo lee/modifica las tablas clínicas (`pacientes`, `contactos_emergencia`, `consultas`, `consulta_sintomas`, `archivos_consulta`, `citas`). La auditoría de inventario utiliza `audit_logs`, relacionada con sus operaciones y movimientos. La integración física de sensores queda pendiente.
 
 Detalles de pruebas y cambios pendientes: ver **[`FASE1.md`](FASE1.md)**
 
@@ -293,6 +321,10 @@ Detalles de pruebas y cambios pendientes: ver **[`FASE1.md`](FASE1.md)**
 ## 10. Próximos Pasos (Fase 2)
 
 1. **Servicios de contactos, síntomas y archivos** de consulta (+ pestaña de contacto de emergencia en el expediente).
-2. **Módulos warehouse y admin** con `audit_logs` e información de sensores.
+2. **Aplicar y validar la migración de inventario en cloud**, revisar registros heredados e integrar sensores.
 3. **Navegación por rol**: integrar `AuthGuard` con GoRouter (redirect según rol).
 4. **Pruebas** unitarias y de integración.
+
+## Organización y atención
+
+Registro, membresías por empresa/sede, invitaciones y atención clínica: [guía de despliegue, permisos y pendientes históricos](docs/organization-care.md). La migración `20261015_organization_care.sql` se prepara sin asignaciones automáticas ni eliminación de datos.

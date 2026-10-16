@@ -5,6 +5,8 @@
 /// NEXT PHASE: Soporte de flavors (dev/staging/prod) en Fase 3
 /// ═════════════════════════════════════════════
 
+import 'dart:convert';
+
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../utils/app_logger.dart';
@@ -34,6 +36,16 @@ class AppEnv {
     if (url != null && url.isNotEmpty) supabaseUrl = url;
     if (anonKey != null && anonKey.isNotEmpty) supabaseAnonKey = anonKey;
 
+    if (supabaseAnonKey.startsWith('sb_secret_'))
+      throw StateError('Flutter requiere una clave pública');
+    final parts = supabaseAnonKey.split('.');
+    if (parts.length == 3) {
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      if (payload is Map && payload['role'] == 'service_role')
+        throw StateError('No incluya service_role en Flutter');
+    }
     _validate();
   }
 

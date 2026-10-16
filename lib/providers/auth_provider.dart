@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
 import '../models/user_model.dart';
 import '../repositories/auth_repository.dart';
-import '../utils/app_logger.dart';
+
 import 'app_providers.dart';
 
 // ╔════════════════════════╗
@@ -53,25 +53,6 @@ class AuthNotifier extends Notifier<User?> {
   Future<void> logout() async {
     await _authRepository.logout();
     state = null;
-  }
-
-  /// ╔═══════════════════════════════════════════╗
-  /// ║ DEV LOGIN · NO TOCAR                      ║
-  /// ╚═══════════════════════════════════════════╝
-  /// NO TOCAR: acceso de desarrollo sin Supabase Auth.
-  /// Entra directamente con el rol indicado (no consulta la BD).
-  /// Eliminar solo cuando existan usuarios reales para iniciar sesión.
-  Future<void> loginAsDev(UserRole role) async {
-    AppLogger.warning(
-      'AUTH_PROVIDER.loginAsDev(${role.name}) → sesión local de desarrollo (sin Supabase)',
-    );
-    state = User(
-      id: 'dev-${role.name.toLowerCase()}',
-      email: '${role.name.toLowerCase()}@local.dev',
-      firstName: role.name,
-      lastName: 'Local (dev)',
-      role: role,
-    );
   }
 
   /// Restaura la sesión guardada al arrancar la aplicación.

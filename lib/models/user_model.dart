@@ -31,7 +31,10 @@ class User {
     this.isActive = true,
   }) {
     assert(id.isNotEmpty, 'El id no puede estar vacío');
-    assert(email.isNotEmpty && email.contains('@'), 'Correo electrónico inválido');
+    assert(
+      email.isNotEmpty && email.contains('@'),
+      'Correo electrónico inválido',
+    );
     assert(firstName.isNotEmpty, 'El nombre no puede estar vacío');
     assert(lastName.isNotEmpty, 'El apellido no puede estar vacío');
   }
@@ -48,7 +51,7 @@ class User {
       lastName: json['last_name'] as String? ?? '',
       role: UserRole.values.firstWhere(
         (e) => e.name == (json['role'] as String?),
-        orElse: () => UserRole.CLINIC,
+        orElse: () => UserRole.UNASSIGNED,
       ),
       clinicId: json['clinic_id'] as String?,
       isActive: json['is_active'] as bool? ?? true,

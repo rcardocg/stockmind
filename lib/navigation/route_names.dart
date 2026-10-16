@@ -22,6 +22,11 @@ class RouteNames {
   static const String REGISTER_PRODUCT = '/warehouse/register-product';
   static const String LOTS = '/warehouse/lots';
   static const String SHELVES = '/warehouse/shelves';
+  static const String INVENTORY_QR = '/warehouse/qr';
+  static const String WAREHOUSE_STOCK = '/warehouse/stock';
+  static const String WAREHOUSE_HISTORY = '/warehouse/history';
+  static const String WAREHOUSE_REPLENISHMENT = '/warehouse/replenishment';
+  static const String REGISTER_MOVEMENT = '/warehouse/register-movement';
 
   // Clinic Module Routes
   static const String CLINIC_HOME = '/clinic/home';

@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 // ╔════════════════════════╗
 // ║ CONFIG / THEME         ║
@@ -16,6 +17,44 @@ import 'package:flutter/material.dart';
 /// Cambiar un color de marca desde este archivo actualiza toda la aplicación.
 class AppTheme {
   AppTheme._();
+
+  // Etiquetas QR: contraste y margen blanco para facilitar la lectura física.
+  static const double qrDialogWidth = 360;
+  static const double qrImageSize = 240;
+  static const double qrCameraHeight = 280;
+  static const EdgeInsets qrPadding = EdgeInsets.all(16);
+  static const Color qrBackground = Colors.white;
+  static const QrEyeStyle qrEyeStyle = QrEyeStyle(
+    eyeShape: QrEyeShape.square,
+    color: Colors.black,
+  );
+  static const QrDataModuleStyle qrModuleStyle = QrDataModuleStyle(
+    dataModuleShape: QrDataModuleShape.square,
+    color: Colors.black,
+  );
+  static const TextStyle qrErrorText = TextStyle(
+    color: textPrimary,
+    height: 1.5,
+  );
+
+  // Medidas compartidas para paneles y acciones de navegación.
+  static const double contentMaxWidth = 1120;
+  static const EdgeInsets pagePadding = EdgeInsets.all(16);
+  static const EdgeInsets sectionPadding = EdgeInsets.all(16);
+  static const TextStyle sectionTitle = TextStyle(
+    fontSize: 22,
+    fontWeight: FontWeight.w600,
+    color: textPrimary,
+  );
+  static const TextStyle supportingText = TextStyle(
+    fontSize: 14,
+    height: 1.5,
+    color: textSecondary,
+  );
+  static const TextStyle roleLabel = TextStyle(
+    fontSize: 12,
+    color: textSecondary,
+  );
 
   // ─────────────────────────────────────────
   // COLORES DE MARCA (BRAND)
@@ -133,31 +172,31 @@ class AppTheme {
   // ─────────────────────────────────────────
   /// Genera la configuración completa de ThemeData para la aplicación.
   static ThemeData lightTheme() {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: primary,
-      brightness: Brightness.light,
-      primary: primary,
-      secondary: secondary,
-      surface: surface,
-      error: error,
-    ).copyWith(
-      tertiary: brandPurple,
-      onPrimary: Colors.white,
-      onSecondary: const Color(0xFF08314A),
-      onTertiary: Colors.white,
-      onSurface: textPrimary,
-      onError: Colors.white,
-      errorContainer: errorSoft,
-      onErrorContainer: error,
-      outline: borderSubtle,
-      outlineVariant: borderInput,
-    );
+    final colorScheme =
+        ColorScheme.fromSeed(
+          seedColor: primary,
+          brightness: Brightness.light,
+          primary: primary,
+          secondary: secondary,
+          surface: surface,
+          error: error,
+        ).copyWith(
+          tertiary: brandPurple,
+          onPrimary: Colors.white,
+          onSecondary: const Color(0xFF08314A),
+          onTertiary: Colors.white,
+          onSurface: textPrimary,
+          onError: Colors.white,
+          errorContainer: errorSoft,
+          onErrorContainer: error,
+          outline: borderSubtle,
+          outlineVariant: borderInput,
+        );
 
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: background,
       colorScheme: colorScheme,
-
       // Estilo de AppBar
       appBarTheme: const AppBarTheme(
         elevation: 0,
@@ -196,7 +235,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         prefixIconColor: textSecondary,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
@@ -233,10 +275,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -250,10 +289,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -266,10 +302,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -277,10 +310,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: primary,
-          textStyle: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
 
@@ -308,15 +338,10 @@ class AppTheme {
       ),
 
       // Divisores y separadores
-      dividerTheme: const DividerThemeData(
-        color: borderSubtle,
-        thickness: 1,
-      ),
+      dividerTheme: const DividerThemeData(color: borderSubtle, thickness: 1),
 
       // Indicadores de progreso / carga
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: primary,
-      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(color: primary),
 
       // SnackBars
       snackBarTheme: const SnackBarThemeData(
