@@ -4,6 +4,10 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import '../auth/login_screen.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
@@ -495,6 +499,18 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
       appBar: AppBar(
         title: const Text('Mi organización'),
         actions: [
+          if (kDebugMode)
+            IconButton(
+              tooltip: 'Ver perfiles de desarrollo',
+              icon: const Icon(Icons.switch_account_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const LoginScreen(showDevelopmentAccess: true),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Cerrar sesión',
             onPressed: busy

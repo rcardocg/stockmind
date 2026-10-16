@@ -11,11 +11,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
+import '../../models/enums.dart';
+import '../../navigation/route_names.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/development_provider.dart';
 import '../../repositories/organization_repository.dart';
 import '../organization/organization_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.registerInitially = false});
+  const LoginScreen({
+    super.key,
+    this.registerInitially = false,
+    this.showDevelopmentAccess = false,
+  });
+  final bool showDevelopmentAccess;
   final bool registerInitially;
   static bool recovering = false;
   @override
@@ -77,9 +86,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _enterAsDev(UserRole role, {String? scope}) async {
+    FocusScope.of(context).unfocus();
+    try {
+      await ref.read(authProvider.notifier).loginAsDev(role);
+    } catch (e) {
+      if (mounted) setState(() => message = '$e');
+      return;
+    }
+    if (!mounted) return;
+    Navigator.pushNamed(context, switch (role) {
+      UserRole.ADMIN => RouteNames.ADMIN_DASHBOARD,
+      UserRole.WAREHOUSE => RouteNames.WAREHOUSE_HOME,
+      UserRole.CLINIC => RouteNames.CLINIC_HOME,
+      UserRole.UNASSIGNED => RouteNames.LOGIN,
+    }, arguments: scope == null ? null : {'scope': scope});
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (client.auth.currentSession != null && !recovery)
+    if (client.auth.currentSession != null &&
+        !recovery &&
+        !widget.showDevelopmentAccess)
       return const OrganizationScreen();
     return Scaffold(
       body: Container(
@@ -208,10 +236,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                         () => message = 'Revisa tu correo y confirma la cuenta antes de iniciar sesión.',
                                       );
                                   } else {
+                                    if (ref.read(developmentRoleProvider) !=
+                                        null)
+                                      await ref
+                                          .read(authProvider.notifier)
+                                          .logout();
                                     await client.auth.signInWithPassword(
                                       email: email.text.trim(),
                                       password: password.text,
                                     );
+                                    if (widget.showDevelopmentAccess &&
+                                        mounted) {
+                                      Navigator.pushNamedAndRemoveUntil(
+                                        context,
+                                        RouteNames.LOGIN,
+                                        (_) => false,
+                                      );
+                                    }
                                   }
                                 }),
                           child: Text(
@@ -268,6 +309,93 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   }),
                             child: const Text('Olvidé mi contraseña'),
                           ),
+                        if (kDebugMode && !recovery) ...[
+                          const SizedBox(height: 24),
+                          const Divider(),
+                          const Text(
+                            'DEV LOGIN · NO TOCAR',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.warning,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Acceso rápido a los perfiles para visualizar las pantallas y el proceso.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          for (final entry in const [
+                            (
+                              role: UserRole.CLINIC,
+                              icon: Icons.local_hospital_outlined,
+                            ),
+                            (
+                              role: UserRole.WAREHOUSE,
+                              icon: Icons.warehouse_outlined,
+                            ),
+                            (
+                              role: UserRole.ADMIN,
+                              icon: Icons.admin_panel_settings_outlined,
+                            ),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: OutlinedButton.icon(
+                                onPressed: busy
+                                    ? null
+                                    : () => _enterAsDev(entry.role),
+                                icon: Icon(entry.icon, size: 18),
+                                label: Text('Entrar como ${entry.role.name}'),
+                              ),
+                            ),
+                          const Divider(),
+                          OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => _enterAsDev(
+                                    UserRole.CLINIC,
+                                    scope: 'gine',
+                                  ),
+                            icon: const Icon(Icons.pregnant_woman_rounded),
+                            label: const Text('Módulo Clínico Ginecología'),
+                          ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () => _enterAsDev(
+                                    UserRole.CLINIC,
+                                    scope: 'emer',
+                                  ),
+                            icon: const Icon(Icons.emergency_rounded),
+                            label: const Text('Módulo Clínico Emergencia'),
+                          ),
+                          if (widget.showDevelopmentAccess &&
+                              client.auth.currentSession != null)
+                            TextButton(
+                              onPressed: () async {
+                                if (ref.read(developmentRoleProvider) != null)
+                                  await ref
+                                      .read(authProvider.notifier)
+                                      .logout();
+                                if (mounted)
+                                  Navigator.pushNamedAndRemoveUntil(
+                                    context,
+                                    RouteNames.LOGIN,
+                                    (_) => false,
+                                  );
+                              },
+                              child: const Text('Volver a Mi organización'),
+                            ),
+                        ],
                         if (message.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           Container(

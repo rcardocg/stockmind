@@ -8,6 +8,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+
+import 'providers/development_provider.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -105,6 +109,53 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
       initialRoute: RouteNames.LOGIN,
       routes: AppRouter.routes,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        final developmentRole = ref.watch(developmentRoleProvider);
+        if (!kDebugMode || developmentRole == null)
+          return child ?? const SizedBox();
+        return Column(
+          children: [
+            Material(
+              color: AppTheme.primarySoft,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'DEV · ${developmentRole.name} · Visualización',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            navigatorKey.currentState?.pushAndRemoveUntil(
+                              MaterialPageRoute(
+                                builder: (_) => const LoginScreen(
+                                  showDevelopmentAccess: true,
+                                ),
+                              ),
+                              (_) => false,
+                            ),
+                        child: const Text('Cambiar perfil'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: child ?? const SizedBox()),
+          ],
+        );
+      },
     );
   }
 }

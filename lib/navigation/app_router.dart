@@ -6,6 +6,10 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/development_provider.dart';
 
 import '../models/enums.dart';
 import '../models/especialidad_tipo.dart';
@@ -58,6 +62,27 @@ class AppRouter {
     (name, builder) => MapEntry(name, (context) {
       if (name == RouteNames.LOGIN || name == RouteNames.SIGNUP)
         return builder(context);
+      final developmentRole = kDebugMode
+          ? ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(developmentRoleProvider)
+          : null;
+      if (developmentRole != null) {
+        final allowed =
+            developmentRole == UserRole.ADMIN ||
+            (developmentRole == UserRole.WAREHOUSE &&
+                name.startsWith('/warehouse/')) ||
+            (developmentRole == UserRole.CLINIC && name.startsWith('/clinic/'));
+        if (allowed) return builder(context);
+        return const Scaffold(
+          body: Center(
+            child: Text(
+              'Este acceso de desarrollo corresponde a otro perfil. Usa Cambiar perfil.',
+            ),
+          ),
+        );
+      }
       final ctx = OrganizationRepository.current;
       if (Supabase.instance.client.auth.currentSession == null || ctx == null)
         return const LoginScreen();

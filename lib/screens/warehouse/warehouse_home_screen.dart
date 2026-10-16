@@ -187,6 +187,13 @@ class WarehouseHomeScreen extends ConsumerWidget {
                 ),
                 const Divider(),
                 _MenuTile(
+                  icon: Icons.add_circle_outline,
+                  title: 'Registrar producto',
+                  subtitle: 'Abrir el formulario de registro',
+                  route: RouteNames.REGISTER_PRODUCT,
+                ),
+                const Divider(),
+                _MenuTile(
                   icon: Icons.warehouse_outlined,
                   title: 'Ubicaciones',
                   subtitle: 'Estanterías, condiciones y capacidad',
