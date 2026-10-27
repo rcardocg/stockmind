@@ -1,5 +1,7 @@
 # Warehouse: revisión del esquema compartido el 16 de octubre
 
+Actualización: el esquema completo confirmó `movimientos_inventario` y la autorización `stockmind_acceso`. La adaptación que usa únicamente tablas existentes se describe en [simple-warehouse.md](simple-warehouse.md); los bloqueos descritos abajo corresponden al motor anterior.
+
 No se ejecutó el SQL compartido ni se modificó Supabase remoto. No se tocaron login, diseño, accesos de desarrollo ni lógica QR.
 
 ## Fallos y correcciones

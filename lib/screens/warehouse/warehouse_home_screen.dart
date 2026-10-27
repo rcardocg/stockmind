@@ -1,3 +1,5 @@
+import 'simple_warehouse_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +16,7 @@ class WarehouseHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final consultationOnly = ref.watch(inventoryConsultationOnlyProvider);
+    if (consultationOnly) return const SimpleWarehouseScreen();
     final receipts = consultationOnly
         ? null
         : ref.watch(inventoryFlowRowsProvider('recepciones'));

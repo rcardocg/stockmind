@@ -19,6 +19,63 @@ Referencia aplicada: [funciones de base de datos](https://supabase.com/docs/guid
 
 ## Uso
 
+### Panel administrativo unificado (fase 1)
+
+La selección de organización y la administración comparten `OrganizationScreen`.
+Al elegir una empresa administrada, el panel permite registrar clínicas, bodegas
+y personal directamente, sin abrir otro menú de preparación. Crear una sede
+actualiza las sucursales disponibles y conserva la selección actual.
+
+Los registros de clínicas y bodegas comparten el formulario de sede y la operación
+existente `preparar_sede`; las sucursales de empresas no sanitarias conservan
+`crear_sucursal`. El personal conserva `provision-staff`, la selección de clínica,
+especialidades y plantillas. Las invitaciones siguen disponibles como alternativa
+para incorporar cuentas existentes.
+
+Las rutas anteriores `/admin/dashboard`, `/admin/users` y `/admin/clinics` llevan
+al mismo panel y requieren administración de empresa. El acceso ADMIN de desarrollo
+muestra ese panel con los registros deshabilitados y permite abrir los módulos de
+demostración sin consultar Supabase. Se retiraron las pantallas administrativas
+vacías y se compartió el diálogo de datos de organización.
+
+Esta fase no requiere SQL ni cambios de tablas.
+
+### Dueño que también atiende (fase 2)
+
+El panel incorpora **Atender como médico** para asignar la cuenta actual a una
+clínica y sus especialidades, reutilizando la selección de clínica, especialidades
+y plantillas del registro de personal. No solicita correo ni contraseña ni crea
+un usuario nuevo. La RPC existente `asignar_personal_directo` recibe al usuario
+autenticado, conserva `administrador` en la empresa y asigna `medico` en la clínica.
+El rol de sede anterior se reemplaza en esa clínica; las demás sedes se conservan.
+
+Al completar la asignación se recargan las membresías y se selecciona la clínica
+configurada. El perfil muestra **Administrador de empresa · Doctor** y permite
+abrir **Mis pacientes y consultas**, manteniendo el panel administrativo. Ser
+administrador sin esta asignación continúa sin habilitar las rutas clínicas.
+
+El motivo de esta separación es permitir que el dueño atienda con su identidad
+actual sin convertir la administración de empresa en acceso general a expedientes.
+Las consultas y pacientes conservan los filtros de empresa, clínica y médico y
+las autorizaciones existentes del servidor.
+
+No se requiere SQL adicional si las RPC del registro de personal ya están
+instaladas. La validación usa HTTP simulado y PostgreSQL temporal local; no
+comprueba el despliegue remoto ni sustituye una prueba manual en la APK.
+
+### Control de fases
+
+| Fase | Estado | Motivo / resultado |
+| --- | --- | --- |
+| 1. Administración única | Implementada | Un único panel y formularios compartidos para clínicas, bodegas y personal. |
+| 2. Dueño que también atiende | Implementada | Administración y atención médica con la misma cuenta y permisos separados. |
+| 3. Formularios configurables | Pendiente | Ajustar los campos JSONB y ampliar plantillas sin alterar consultas históricas. |
+| 4. Referencias con agenda | Pendiente | Comprobar la disponibilidad del médico receptor antes de coordinar la atención. |
+| 5. Buzón de traspasos | Pendiente | Solicitar y aceptar el traspaso con disponibilidad y contexto de la consulta previa. |
+
+La redirección de autenticación de la APK permanece diferida por decisión del
+usuario. El siguiente bloque de implementación es la fase 3.
+
 - Registrarse con correo/contraseña, confirmar e iniciar sesión. La sesión se restaura por Supabase; ya no depende de `profiles`. Sin membresías: “Registrar mi empresa” e invitaciones del correo confirmado. Varias membresías: elegir empresa y una sede autorizada. Cambiar contexto invalida los proveedores dependientes y los comandos pendientes de inventario. Cerrar sesión elimina el contexto y vuelve a Auth.
 - Registrar empresa solicita tipo, nombre y primera sucursal (código, dirección, departamento y municipio). La BD conserva el consecutivo existente para `empresa.codigo`; el cliente no lo genera. Empresa, sede y membresías del fundador se crean en una transacción con `auth.uid()`. Seleccionar tipo no verifica legalmente la institución. Una membresía no representa una suscripción comercial.
 - El administrador crea sedes y habilita especialidades del catálogo existente por sede. No se añadió editor dinámico ni escritura pública al catálogo global. Restaurantes no pueden habilitar especialidades ni roles clínicos y no muestran el módulo clínico.

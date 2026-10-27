@@ -26,7 +26,7 @@ def invite(admin,e,s,email,role='medico',spec=None):
     return json.loads(call(admin,'invitar',{'empresa_id':e,'email':email,'asignaciones':[{'sucursal_id':s,'rol':role,'especialidades':[spec] if spec else []}]}))['id']
 
 def run():
-    sql('create database '+DB,'postgres')
+    sql('create database '+DB+" template template0 encoding 'UTF8'",'postgres')
     try:
         for path in ['database/tests/organization_fixture.sql','database/migrations/20261011_inventory_flow.sql','database/migrations/20261015_organization_care.sql','database/migrations/20261017_hospital_preparation.sql']:
             r=subprocess.run(BASE+['-d',DB,'-f',path],text=True,capture_output=True,cwd=ROOT)
@@ -135,7 +135,35 @@ def run():
         consult(doc,payload,fail=True)
         assert sql(f"select count(*) from usuarios_empresa where usuario_id={q(test)}")=='0'
         assert sql("select count(*) from empresa where nombre in ('Sanatorio Hutatlan','Hospital rusbel')")=='2'
-        print('PASS: preservation, transactional onboarding, confirmed email, invite expiry/revocation/concurrent single use, role protection, assigned care, secretary/admin isolation, atomic consultation, audit, tenant-scoped inventory, active-state revocation')
+        # A company administrator may become a doctor without creating an Auth user.
+        auth_users_before = sql('select count(*) from auth.users')
+        def assign_owner(actor, company=e, branch=s, specialties=None, fail=False):
+            data = [{'sucursal_id': branch, 'rol': 'medico',
+                     'especialidades': [spec] if specialties is None else specialties}]
+            return sql(auth(actor) + f"select asignar_personal_directo({q(company)},{q(actor)},'administrador',{q(json.dumps(data))}::jsonb)", fail=fail)
+        assign_owner(admin2, fail=True)  # Foreign company.
+        assign_owner(doc2, fail=True)  # A doctor cannot promote their company role.
+        assign_owner(admin, specialties=[], fail=True)
+        assert sql(f"select rol from usuarios_sucursales where empresa_id={q(e)} and sucursal_id={q(s)} and usuario_id={q(admin)}") == 'administrador_sucursal'
+        assign_owner(admin)
+        assign_owner(admin)  # Repeating does not create another membership or user.
+        assert sql('select count(*) from auth.users') == auth_users_before
+        assert sql(f"select count(*) from usuarios_empresa where empresa_id={q(e)} and usuario_id={q(admin)} and rol='administrador' and is_active") == '1'
+        assert sql(f"select count(*) from usuarios_sucursales where empresa_id={q(e)} and sucursal_id={q(s)} and usuario_id={q(admin)} and rol='medico' and is_active") == '1'
+        assert sql(f"select count(*) from medico_especialidades where empresa_id={q(e)} and sucursal_id={q(s)} and medico_usuario_id={q(admin)} and especialidad_id={q(spec)} and is_active") == '1'
+        own_patient = json.loads(call(admin, 'registrar_paciente', {
+            'empresa_id': e, 'sucursal_id': s, 'medico_usuario_id': admin,
+            'paciente': {'nombre': 'Paciente propio', 'numero_expediente': 'OWNER-1'},
+        }))['id']
+        owner_consultation = json.loads(consult(admin, {
+            **payload, 'medico_usuario_id': admin, 'paciente_id': own_patient,
+        }))
+        assert owner_consultation['medico_usuario_id'] == admin
+        assert sql(auth(admin) + 'select count(*) from consultas') == '1'
+        consult(admin, {**payload, 'medico_usuario_id': admin}, fail=True)
+        # Administration still works after changing the branch role to doctor.
+        call(admin, 'crear_sucursal', {'empresa_id': e, 'codigo': 'OWNER-ADMIN', 'nombre': 'Nueva sede'})
+        print('PASS: preservation, transactional onboarding, confirmed email, invite expiry/revocation/concurrent single use, role protection, assigned care, secretary/admin isolation, atomic consultation, audit, tenant-scoped inventory, active-state revocation, owner as doctor retaining company administration')
     finally:sql('drop database if exists '+DB,'postgres')
 
 if __name__=='__main__':run()

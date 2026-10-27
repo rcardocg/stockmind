@@ -5,6 +5,8 @@
 /// NEXT PHASE: Escucha activa de onAuthStateChange en Fase 3
 /// ═════════════════════════════════════════════
 
+import '../repositories/simple_warehouse_repository.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 
@@ -69,7 +71,8 @@ class AuthNotifier extends Notifier<User?> {
   Future<void> loginAsDev(UserRole role) async {
     if (!kDebugMode) throw StateError('Acceso de desarrollo no disponible');
     if (ref.read(developmentRoleProvider) == null &&
-        ref.read(pendingInventoryCommandProvider) != null) {
+        (ref.read(pendingInventoryCommandProvider) != null ||
+            ref.read(pendingSimpleWarehouseProvider) != null)) {
       throw StateError(
         'Resuelve la operación de inventario pendiente antes de cambiar de perfil.',
       );

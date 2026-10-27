@@ -175,10 +175,12 @@ lib/
 │   └── patient_provider.dart   # Estado de directorio de pacientes
 │
 ├── screens/                    # Vistas y pantallas divididas por rol y funcionalidad
-│   ├── admin/                  # Módulo Administrador (Dashboard, Usuarios, Sedes)
-│   │   ├── admin_dashboard_screen.dart
-│   │   ├── clinics_management_screen.dart
-│   │   └── users_management_screen.dart
+│   ├── admin/                  # Catálogo de especialidades
+│   │   └── especialidades_management_screen.dart
+│   ├── organization/           # Panel único de organización y administración
+│   │   ├── organization_screen.dart
+│   │   ├── organization_management_section.dart
+│   │   └── staff_agenda_screen.dart
 │   ├── auth/                   # Módulo de Autenticación (Login, Registro)
 │   │   ├── login_screen.dart
 │   │   └── signup_screen.dart
@@ -201,6 +203,7 @@ lib/
 │   ├── custom_app_bar.dart     # Barra superior con título, rol y logout
 │   ├── loading_placeholder.dart# Indicador visual de carga
 │   ├── medicine_card.dart      # Tarjeta de medicamento con alerta de stock crítico
+│   ├── organization_form_dialog.dart # Formulario compartido de organización
 │   └── patient_card.dart       # Tarjeta de paciente
 │
 ├── navigation/                 # Sistema de navegación y rutas

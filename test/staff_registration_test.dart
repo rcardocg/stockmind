@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 // ignore: depend_on_referenced_packages
 import 'package:http/testing.dart';
-import 'package:stockmind/screens/organization/organization_preparation_screen.dart';
+import 'package:stockmind/screens/organization/organization_management_section.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/auth_storage.dart';
@@ -141,10 +141,13 @@ void main() {
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: OrganizationPreparationScreen(
-          hospitalName: 'Hospital',
-          empresaId: 'company',
-          sucursalId: 'branch',
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OrganizationManagementSection(
+              empresaId: 'company',
+              sucursalId: 'branch',
+            ),
+          ),
         ),
       ),
     );
@@ -243,10 +246,13 @@ void main() {
   ) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: OrganizationPreparationScreen(
-          hospitalName: 'Hospital',
-          empresaId: 'company',
-          sucursalId: 'branch',
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: OrganizationManagementSection(
+              empresaId: 'company',
+              sucursalId: 'branch',
+            ),
+          ),
         ),
       ),
     );
@@ -262,4 +268,44 @@ void main() {
     expect(registrations, isEmpty);
     expect(catalogRequests, isEmpty);
   });
+  testWidgets(
+    'creates a warehouse with the same site flow and refreshes once',
+    (tester) async {
+      var refreshes = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OrganizationManagementSection(
+                empresaId: 'company',
+                onChanged: () => refreshes++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tap(tester, 'Registrar bodega');
+      await tap(tester, 'Continuar');
+      expect(find.text('Requerido'), findsNWidgets(5));
+      expect(clinics, isEmpty);
+      for (final label in [
+        'Código',
+        'Nombre',
+        'Dirección',
+        'Departamento',
+        'Municipio',
+      ]) {
+        await fill(tester, label, 'Prueba $label');
+      }
+      await tap(tester, 'Continuar');
+      await tester.pumpAndSettle();
+      expect(clinics.single['p_empresa_id'], 'company');
+      expect(clinics.single['p_sucursal_id'], isNull);
+      expect(clinics.single['p_datos']['tipo_sede'], 'bodega');
+      expect(refreshes, 1);
+      expect(find.text('Bodega registrada correctamente.'), findsOneWidget);
+      expect(registrations, isEmpty);
+      expect(catalogRequests, isEmpty);
+    },
+  );
 }

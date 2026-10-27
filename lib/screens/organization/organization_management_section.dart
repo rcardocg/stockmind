@@ -1,27 +1,33 @@
 import 'package:flutter/material.dart';
 
-import '../../config/theme.dart';
 import '../../repositories/organization_repository.dart';
+import '../../widgets/organization_form_dialog.dart';
 
-class OrganizationPreparationScreen extends StatefulWidget {
-  const OrganizationPreparationScreen({
+class OrganizationManagementSection extends StatefulWidget {
+  const OrganizationManagementSection({
     super.key,
-    required this.hospitalName,
     required this.empresaId,
-    required this.sucursalId,
+    this.sucursalId,
+    this.enabled = true,
+    this.clinical = true,
+    this.clinicEnabled = true,
+    this.onChanged,
+    this.onDoctorAssigned,
   });
 
-  final String hospitalName;
   final String empresaId;
-  final String sucursalId;
+  final String? sucursalId;
+  final bool enabled, clinical, clinicEnabled;
+  final VoidCallback? onChanged;
+  final Future<void> Function(String clinicId)? onDoctorAssigned;
 
   @override
-  State<OrganizationPreparationScreen> createState() =>
-      _OrganizationPreparationScreenState();
+  State<OrganizationManagementSection> createState() =>
+      _OrganizationManagementSectionState();
 }
 
-class _OrganizationPreparationScreenState
-    extends State<OrganizationPreparationScreen> {
+class _OrganizationManagementSectionState
+    extends State<OrganizationManagementSection> {
   final repo = OrganizationRepository();
   bool busy = false;
   String message = '';
@@ -31,89 +37,15 @@ class _OrganizationPreparationScreenState
     List<String> labels, {
     Map<String, Map<String, String>> choices = const {},
     Map<String, String> initial = const {},
-    bool password = false,
   }) async {
-    final key = GlobalKey<FormState>();
-    final selected = <String, String>{
-      for (final entry in choices.entries)
-        entry.key: initial[entry.key] ?? entry.value.keys.first,
-    };
-    return showDialog<Map<String, String>>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setLocal) => AlertDialog(
-          title: Text(title),
-          content: Form(
-            key: key,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final label in labels) ...[
-                    if (choices.containsKey(label))
-                      DropdownButtonFormField<String>(
-                        initialValue: selected[label],
-                        decoration: InputDecoration(
-                          labelText: label,
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: choices[label]!.entries
-                            .map(
-                              (e) => DropdownMenuItem(
-                                value: e.key,
-                                child: Text(e.value),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (value) =>
-                            setLocal(() => selected[label] = value!),
-                      )
-                    else
-                      TextFormField(
-                        initialValue: initial[label] ?? '',
-                        onSaved: (value) => selected[label] = value!.trim(),
-                        obscureText: password && label.contains('Contraseña'),
-                        keyboardType: label == 'Correo'
-                            ? TextInputType.emailAddress
-                            : TextInputType.text,
-                        decoration: InputDecoration(
-                          labelText: label,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Requerido';
-                          }
-                          if (label.contains('Contraseña') &&
-                              value.length < 8) {
-                            return 'Use al menos 8 caracteres';
-                          }
-                          return null;
-                        },
-                      ),
-                    const SizedBox(height: 12),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (!key.currentState!.validate()) return;
-                key.currentState!.save();
-                Navigator.pop(context, selected);
-              },
-              child: const Text('Continuar'),
-            ),
-          ],
-        ),
-      ),
+    return showOrganizationForm(
+      context,
+      title: title,
+      fields: labels,
+      choices: choices,
+      initial: initial,
+      selectFirst: true,
+      confirmLabel: 'Continuar',
     );
   }
 
@@ -240,45 +172,59 @@ class _OrganizationPreparationScreenState
     );
   }
 
-  Future<Map<String, dynamic>?> _prepareClinicRecord() async {
-    final data = await _fields(
-      'Datos de la nueva clínica',
-      ['Código', 'Nombre', 'Dirección', 'Departamento', 'Municipio'],
-      initial: {
-        'Código': 'CLINICA-${DateTime.now().millisecondsSinceEpoch}',
-        'Nombre': 'Nueva clínica',
-      },
-    );
-    if (data == null || !mounted) return null;
-    final result = await repo.client.rpc(
-      'preparar_sede',
-      params: {
-        'p_empresa_id': widget.empresaId,
-        'p_sucursal_id': null,
-        'p_datos': {
-          'codigo': data['Código'],
-          'nombre': data['Nombre'],
-          'direccion': data['Dirección'],
-          'departamento': data['Departamento'],
-          'municipio': data['Municipio'],
-          'tipo_sede': 'clinica',
-        },
-      },
-    );
-    return Map<String, dynamic>.from(result as Map);
-  }
-
-  Future<void> _createClinic() async {
-    if (busy) return;
+  Future<void> _createSite(String type) async {
+    if (busy || !widget.enabled) return;
     setState(() {
       busy = true;
       message = '';
     });
     try {
-      final clinic = await _prepareClinicRecord();
-      if (mounted && clinic != null) {
-        setState(() => message = 'Clínica registrada correctamente.');
+      final data = await _fields(
+        type == 'bodega'
+            ? 'Registrar bodega'
+            : widget.clinical
+            ? 'Datos de la nueva clínica'
+            : 'Crear sucursal',
+        ['Código', 'Nombre', 'Dirección', 'Departamento', 'Municipio'],
+        initial: type == 'clinica' && widget.clinical
+            ? {
+                'Código': 'CLINICA-${DateTime.now().millisecondsSinceEpoch}',
+                'Nombre': 'Nueva clínica',
+              }
+            : const {},
+      );
+      if (data == null || !mounted) return;
+      final site = <String, dynamic>{
+        'codigo': data['Código'],
+        'nombre': data['Nombre'],
+        'direccion': data['Dirección'],
+        'departamento': data['Departamento'],
+        'municipio': data['Municipio'],
+      };
+      if (!widget.clinical && type != 'bodega') {
+        await repo.operate('crear_sucursal', {
+          'empresa_id': widget.empresaId,
+          ...site,
+        });
+      } else {
+        await repo.client.rpc(
+          'preparar_sede',
+          params: {
+            'p_empresa_id': widget.empresaId,
+            'p_sucursal_id': null,
+            'p_datos': {...site, 'tipo_sede': type},
+          },
+        );
       }
+      if (!mounted) return;
+      setState(
+        () => message = type == 'bodega'
+            ? 'Bodega registrada correctamente.'
+            : widget.clinical
+            ? 'Clínica registrada correctamente.'
+            : 'Sucursal registrada correctamente.',
+      );
+      widget.onChanged?.call();
     } catch (error) {
       if (mounted) {
         setState(() => message = OrganizationRepository.describeError(error));
@@ -288,8 +234,9 @@ class _OrganizationPreparationScreenState
     }
   }
 
-  Future<void> _registerStaff() async {
-    if (busy) return;
+  Future<void> _registerStaff({bool registerSelf = false}) async {
+    if (busy || !widget.enabled) return;
+    if (registerSelf && (!widget.clinical || !widget.clinicEnabled)) return;
     setState(() {
       busy = true;
       message = '';
@@ -319,7 +266,7 @@ class _OrganizationPreparationScreenState
         choices: {'Clínica': clinics},
         initial: {
           'Clínica': clinics.containsKey(widget.sucursalId)
-              ? widget.sucursalId
+              ? widget.sucursalId!
               : clinics.keys.first,
         },
       );
@@ -339,40 +286,42 @@ class _OrganizationPreparationScreenState
         catalog['plantillas'] as List,
       );
       var addMore = true;
+      var registered = false;
       while (addMore && mounted) {
-        final staff = await _fields(
-          'Registrar personal',
-          ['Correo', 'Contraseña temporal', 'Rol'],
-          password: true,
-          choices: const {
-            'Rol': {
-              'medico': 'Doctor',
-              'secretaria': 'Asistente / secretaría',
-              'administrador_sucursal': 'Administrador de clínica',
-              'inventario': 'Inventario',
-              'lector': 'Consulta / lector',
-            },
-          },
-        );
-        if (staff == null) break;
+        final staff = registerSelf
+            ? null
+            : await _fields(
+                'Registrar personal',
+                ['Correo', 'Contraseña temporal', 'Rol'],
+                choices: const {
+                  'Rol': {
+                    'medico': 'Doctor',
+                    'secretaria': 'Asistente / secretaría',
+                    'administrador_sucursal': 'Administrador de clínica',
+                    'inventario': 'Inventario',
+                    'lector': 'Consulta / lector',
+                  },
+                },
+              );
+        if ((!registerSelf && staff == null) || !mounted) break;
 
         List<String> specialtyIds = [];
         Map<String, String> templateIds = {};
-        if (staff['Rol'] == 'medico') {
+        if (registerSelf || staff!['Rol'] == 'medico') {
           if (specialties.isEmpty || templates.isEmpty) {
             throw StateError(
               'Registra al menos una especialidad antes de agregar doctores.',
             );
           }
           final picked = await _pickSpecialties(specialties);
-          if (picked == null) break;
+          if (picked == null || !mounted) break;
           specialtyIds = picked;
           final pickedTemplates = await _pickTemplates(
             specialtyIds,
             specialties,
             templates,
           );
-          if (pickedTemplates == null) break;
+          if (pickedTemplates == null || !mounted) break;
           templateIds = pickedTemplates;
         }
 
@@ -387,11 +336,28 @@ class _OrganizationPreparationScreenState
             },
           );
         }
+        if (registerSelf) {
+          await repo.registerCurrentUserAsDoctor(
+            empresaId: widget.empresaId,
+            sucursalId: clinicId,
+            especialidades: specialtyIds,
+          );
+          if (!mounted) return;
+          setState(
+            () => message = 'Ya puedes atender como médico en esta clínica. Conservas la administración de tu empresa.',
+          );
+          if (widget.onDoctorAssigned != null) {
+            await widget.onDoctorAssigned!(clinicId);
+          } else {
+            widget.onChanged?.call();
+          }
+          return;
+        }
         await repo.client.functions.invoke(
           'provision-staff',
           body: {
             'empresa_id': widget.empresaId,
-            'email': staff['Correo'],
+            'email': staff!['Correo'],
             'temporary_password': staff['Contraseña temporal'],
             'rol_empresa': 'miembro',
             'asignaciones': [
@@ -404,6 +370,7 @@ class _OrganizationPreparationScreenState
           },
         );
         if (!mounted) return;
+        registered = true;
         addMore =
             await showDialog<bool>(
               context: context,
@@ -427,6 +394,7 @@ class _OrganizationPreparationScreenState
             ) ??
             false;
       }
+      if (mounted && registered) widget.onChanged?.call();
       if (mounted && !addMore) {
         setState(() {
           message = 'Registro de personal completado.';
@@ -441,98 +409,64 @@ class _OrganizationPreparationScreenState
     }
   }
 
-  Future<void> _prepareWarehouse() async {
-    final data = await _fields('Registrar bodega', [
-      'Código',
-      'Nombre',
-      'Dirección',
-      'Departamento',
-      'Municipio',
-    ]);
-    if (data == null) return;
-    setState(() => busy = true);
-    try {
-      await repo.client.rpc(
-        'preparar_sede',
-        params: {
-          'p_empresa_id': widget.empresaId,
-          'p_sucursal_id': null,
-          'p_datos': {
-            'codigo': data['Código'],
-            'nombre': data['Nombre'],
-            'direccion': data['Dirección'],
-            'departamento': data['Departamento'],
-            'municipio': data['Municipio'],
-            'tipo_sede': 'bodega',
-          },
-        },
-      );
-      if (mounted) setState(() => message = 'Bodega registrada correctamente.');
-    } catch (error) {
-      if (mounted)
-        setState(() => message = OrganizationRepository.describeError(error));
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Preparar organización')),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
-        child: ListView(
-          padding: AppTheme.pagePadding,
-          children: [
-            Text(widget.hospitalName, style: AppTheme.sectionTitle),
-            const SizedBox(height: 8),
-            const Text(
-              '¿Qué deseas registrar?',
-              style: AppTheme.supportingText,
-            ),
-            const SizedBox(height: 24),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.local_hospital_rounded),
-                title: const Text('Registrar nueva clínica'),
-                subtitle: const Text(
-                  'Crear una clínica con sus datos generales',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: busy ? null : _createClinic,
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.person_add_rounded),
-                title: const Text('Registrar personal'),
-                subtitle: const Text(
-                  'Asignar personal a una clínica existente',
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: busy ? null : _registerStaff,
-              ),
-            ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.warehouse_rounded),
-                title: const Text('Registrar bodega'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: busy ? null : _prepareWarehouse,
-              ),
-            ),
-            if (busy) ...[
-              const SizedBox(height: 20),
-              const LinearProgressIndicator(),
-            ],
-            if (message.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(message),
-            ],
-          ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.local_hospital_rounded),
+          title: Text(
+            widget.clinical ? 'Registrar nueva clínica' : 'Crear sucursal',
+          ),
+          subtitle: Text(
+            widget.clinical
+                ? 'Crear una clínica con sus datos generales'
+                : 'Registrar una sede de la empresa',
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: busy || !widget.enabled ? null : () => _createSite('clinica'),
         ),
       ),
-    ),
+      if (widget.clinical)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.person_add_rounded),
+            title: const Text('Registrar personal'),
+            subtitle: const Text('Asignar personal a una clínica existente'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: busy || !widget.enabled ? null : _registerStaff,
+          ),
+        ),
+      if (widget.clinical)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.medical_services_outlined),
+            title: const Text('Atender como médico'),
+            subtitle: Text(
+              widget.clinicEnabled
+                  ? 'Asignarme a una clínica y sus especialidades con mi cuenta actual'
+                  : 'El módulo clínico todavía no está disponible',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: busy || !widget.enabled || !widget.clinicEnabled
+                ? null
+                : () => _registerStaff(registerSelf: true),
+          ),
+        ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.warehouse_rounded),
+          title: const Text('Registrar bodega'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: busy || !widget.enabled ? null : () => _createSite('bodega'),
+        ),
+      ),
+      if (busy) ...[
+        const SizedBox(height: 20),
+        const LinearProgressIndicator(),
+      ],
+      if (message.isNotEmpty) ...[const SizedBox(height: 16), Text(message)],
+    ],
   );
 }

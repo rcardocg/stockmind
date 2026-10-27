@@ -146,6 +146,17 @@ void main() {
             });
             result = catalog;
           }
+        } else if (name == 'warehouse_simple') {
+          calls.add('$name/${body['p_accion']}');
+          expect(body['p_accion'], 'consultar');
+          expect(body['p_empresa_id'], company);
+          expect(body['p_sucursal_id'], branch);
+          result = {
+            'productos': catalog['productos'],
+            'ubicaciones': catalog['estanterias'],
+            'lotes': catalog['lotes'],
+            'movimientos': [],
+          };
         } else if (name == 'consultar_qr') {
           calls.add(name);
           expect(body['p_empresa_id'], company);
@@ -214,7 +225,7 @@ void main() {
   }
 
   testWidgets(
-    'Cuenta existente → empresa → sucursal → catálogo → QR consultivo, sin endpoints inexistentes',
+    'Cuenta existente → empresa → sucursal → almacén sencillo → QR consultivo',
     (tester) async {
       tester.view.physicalSize = const Size(800, 1000);
       tester.view.devicePixelRatio = 1;
@@ -256,17 +267,13 @@ void main() {
       expect(find.text('Registrar bodega'), findsOneWidget);
       expect(OrganizationRepository.context.empresaId, company);
       expect(OrganizationRepository.context.sucursalId, branch);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      expect(find.text('Panel Administrador'), findsOneWidget);
+      expect(find.text('Preparar organización'), findsNothing);
+      expect(find.text('Crear sucursal'), findsNothing);
       expect(
         find.textContaining('Hospital y sede central SEDE-1 registrados'),
         findsOneWidget,
       );
-      await tap(tester, find.text('Preparar organización'));
-      expect(find.text('Registrar nueva clínica'), findsOneWidget);
-      expect(find.text('Registrar bodega'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       expect(OrganizationRepository.context.consultaOnly, isTrue);
       expect(
         tester
@@ -277,19 +284,12 @@ void main() {
         isNull,
       );
       await tap(tester, find.text('Inventario'));
-      expect(
-        find.text(OrganizationRepository.consultationNotice),
-        findsOneWidget,
-      );
-      await tap(tester, find.widgetWithText(ListTile, 'Productos'));
+      expect(find.text('Productos'), findsOneWidget);
       expect(find.text('Producto existente'), findsOneWidget);
-      expect(
-        find.text('Existencias no registradas en esta base'),
-        findsOneWidget,
-      );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Etiquetas QR'));
+      await tap(tester, find.text('Lotes'));
+      expect(find.textContaining('Cantidad por verificar'), findsOneWidget);
+      await tap(tester, find.text('Productos'));
+      await tap(tester, find.text('Consultar etiquetas QR'));
       await tap(tester, find.byType(DropdownButtonFormField<String>));
       await tap(tester, find.textContaining('L-1 ·').last);
       await tap(tester, find.text('Generar etiqueta QR'));

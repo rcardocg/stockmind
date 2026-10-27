@@ -11,8 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/models/enums.dart';
 import 'package:stockmind/navigation/route_names.dart';
-import 'package:stockmind/screens/admin/admin_dashboard_screen.dart';
+import 'package:stockmind/screens/organization/organization_screen.dart';
 import 'package:stockmind/widgets/custom_app_bar.dart';
+import 'package:stockmind/providers/development_provider.dart';
 
 void main() {
   testWidgets('El panel administrativo permite abrir almacén en móvil', (
@@ -25,9 +26,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          developmentRoleProvider.overrideWith((ref) => UserRole.ADMIN),
+        ],
         child: MaterialApp(
           theme: AppTheme.lightTheme(),
-          home: const AdminDashboardScreen(),
+          home: const OrganizationScreen(),
           routes: {
             RouteNames.WAREHOUSE_HOME: (_) =>
                 const Scaffold(body: Text('Destino almacén')),

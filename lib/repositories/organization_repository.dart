@@ -29,7 +29,9 @@ class OrganizationContext {
   bool get agenda =>
       salud && (rol == 'secretaria' || rol == 'administrador_sucursal');
   String get nombreRol => administrador
-      ? 'Administrador de empresa'
+      ? medico
+            ? 'Administrador de empresa · Doctor'
+            : 'Administrador de empresa'
       : switch (rol) {
           'medico' => 'Doctor',
           'secretaria' => 'Asistente / secretaría',
@@ -94,6 +96,37 @@ class OrganizationRepository {
   SupabaseClient get client => Supabase.instance.client;
   static OrganizationContext get context =>
       current ?? (throw StateError('Seleccione empresa y sucursal'));
+
+  Future<void> registerCurrentUserAsDoctor({
+    required String empresaId,
+    required String sucursalId,
+    required List<String> especialidades,
+  }) async {
+    final user = client.auth.currentUser;
+    if (user == null || user.emailConfirmedAt == null) {
+      throw StateError('Inicie sesión con correo confirmado');
+    }
+    if (especialidades.isEmpty) {
+      throw StateError('Seleccione al menos una especialidad');
+    }
+    // The existing RPC verifies company administration on the server.
+    await client.rpc(
+      'asignar_personal_directo',
+      params: {
+        'p_empresa_id': empresaId,
+        'p_usuario_id': user.id,
+        'p_rol_empresa': 'administrador',
+        'p_asignaciones': [
+          {
+            'sucursal_id': sucursalId,
+            'rol': 'medico',
+            'especialidades': especialidades,
+          },
+        ],
+      },
+    );
+  }
+
   Future<Map<String, dynamic>> operate(
     String action,
     Map<String, dynamic> data,

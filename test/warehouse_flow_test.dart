@@ -19,6 +19,13 @@ import 'package:stockmind/providers/lot_provider.dart';
 import 'package:stockmind/providers/shelf_provider.dart';
 import 'package:stockmind/screens/warehouse/inventory_flow_screen.dart';
 import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
+import 'package:stockmind/screens/warehouse/register_product_screen.dart';
+import 'package:stockmind/repositories/inventory_flow_repository.dart';
+
+class _Flow extends InventoryFlowRepository {
+  @override
+  Future<List<Map<String, dynamic>>> rows(String table) async => [];
+}
 
 class _Products extends InventoryNotifier {
   @override
@@ -47,6 +54,7 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        inventoryFlowRepositoryProvider.overrideWithValue(_Flow()),
         inventoryProvider.overrideWith(_Products.new),
         lotsProvider.overrideWith(_Lots.new),
         shelvesProvider.overrideWith(_Shelves.new),
@@ -117,6 +125,47 @@ void main() {
   tearDownAll(() async {
     await Supabase.instance.dispose();
   });
+  testWidgets(
+    'Recepción pide datos básicos y ofrece calendario sin guardar datos incompletos',
+    (tester) async {
+      await _pump(tester, home: const InventoryFlowScreen());
+      await tester.tap(find.text('Recibir productos'));
+      await tester.pumpAndSettle();
+      expect(find.text('Proveedor *'), findsOneWidget);
+      expect(find.text('Fecha y hora de operación'), findsOneWidget);
+      await tester.tap(find.text('Fecha y hora de operación'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar borrador'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recepción en borrador'), findsOneWidget);
+      expect(
+        find.textContaining('Completa proveedor, fecha, productos'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Registro muestra datos principales y conserva opciones avanzadas plegadas',
+    (tester) async {
+      await _pump(tester, home: const RegisterProductScreen());
+      expect(find.text('Tipo de producto'), findsOneWidget);
+      expect(find.text('Nombre del producto'), findsOneWidget);
+      expect(find.text('Stock de seguridad').hitTestable(), findsNothing);
+      await tester.ensureVisible(
+        find.text('Opciones de almacenamiento y reposición'),
+      );
+      await tester.tap(find.text('Opciones de almacenamiento y reposición'));
+      await tester.pumpAndSettle();
+      expect(find.text('Stock de seguridad'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Las tareas del almacén abren la sección correspondiente', (
     tester,
   ) async {

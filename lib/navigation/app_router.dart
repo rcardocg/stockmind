@@ -5,6 +5,8 @@
 /// NEXT PHASE: Migrar a GoRouter o rutas dinámicas protegidas por role en Fase 3
 /// ═════════════════════════════════════════════
 
+import '../screens/warehouse/simple_warehouse_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,10 +16,8 @@ import '../providers/development_provider.dart';
 import '../models/enums.dart';
 import '../models/especialidad_tipo.dart';
 import '../models/patient_model.dart';
-import '../screens/admin/admin_dashboard_screen.dart';
-import '../screens/admin/clinics_management_screen.dart';
+import '../screens/organization/organization_screen.dart';
 import '../screens/admin/especialidades_management_screen.dart';
-import '../screens/admin/users_management_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/clinic/add_patient_screen.dart';
@@ -94,7 +94,14 @@ class AppRouter {
                   ?.appMetadata['must_change_password'] ==
               true)
         return const LoginScreen();
-      final allowed = name.startsWith('/clinic/')
+      final organizationRoute = const {
+        RouteNames.ADMIN_DASHBOARD,
+        RouteNames.USERS_MANAGEMENT,
+        RouteNames.CLINICS_MANAGEMENT,
+      }.contains(name);
+      final allowed = organizationRoute
+          ? ctx.administrador
+          : name.startsWith('/clinic/')
           ? ctx.medico && ctx.clinicaDisponible
           : name.startsWith('/warehouse/')
           ? ctx.warehouse
@@ -105,6 +112,19 @@ class AppRouter {
             child: Text('Acceso no autorizado. Regrese a Mi organización.'),
           ),
         );
+      if (ctx.consultaOnly &&
+          name.startsWith('/warehouse/') &&
+          name != RouteNames.INVENTORY_QR) {
+        return SimpleWarehouseScreen(
+          initialTab: switch (name) {
+            RouteNames.LOTS ||
+            RouteNames.SHELVES ||
+            RouteNames.WAREHOUSE_STOCK => 1,
+            RouteNames.WAREHOUSE_HISTORY || RouteNames.REGISTER_MOVEMENT => 2,
+            _ => 0,
+          },
+        );
+      }
       return builder(context);
     }),
   );
@@ -164,9 +184,9 @@ class AppRouter {
     },
 
     // Admin
-    RouteNames.ADMIN_DASHBOARD: (context) => const AdminDashboardScreen(),
-    RouteNames.USERS_MANAGEMENT: (context) => const UsersManagementScreen(),
-    RouteNames.CLINICS_MANAGEMENT: (context) => const ClinicsManagementScreen(),
+    RouteNames.ADMIN_DASHBOARD: (context) => const OrganizationScreen(),
+    RouteNames.USERS_MANAGEMENT: (context) => const OrganizationScreen(),
+    RouteNames.CLINICS_MANAGEMENT: (context) => const OrganizationScreen(),
     RouteNames.ESPECIALIDADES_MANAGEMENT: (context) =>
         const EspecialidadesManagementScreen(),
   };

@@ -109,14 +109,15 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
           'Capacidad: ${record['capacidad'] ?? 'Sin medir'}',
           'Condiciones: ${(record['condiciones'] as List? ?? []).join(', ')}',
         ],
-        if (consultationOnly) OrganizationRepository.consultationNotice,
+        if (consultationOnly) 'Esta vista consulta etiquetas. Gestiona ingresos, salidas y traslados desde Almacén.',
         if (consultationOnly && recordedLots.isEmpty)
           'Sin lotes asociados visibles.',
         if (consultationOnly)
           for (final lot in recordedLots)
             '${productName(lot['id_producto'])} · Lote ${lot['numero_lote']}\n'
                 'Vence: ${lot['fecha_vencimiento'] ?? 'No registrado'} · Ubicación registrada: '
-                '${shelves.where((s) => s['id'] == lot['id_estanteria']).firstOrNull?['codigo'] ?? 'Sin ubicación registrada'}',
+                '${shelves.where((s) => s['id'] == lot['id_estanteria']).firstOrNull?['codigo'] ?? 'Sin ubicación registrada'}'
+                '${lot.containsKey('cantidad') ? '\nCantidad: ${lot['cantidad'] ?? 'Por verificar'} · Proveedor: ${lot['proveedor'] ?? 'Por verificar'}\n${lot['especificaciones'] ?? ''}' : ''}',
         if (positions.isEmpty && !consultationOnly)
           'Sin existencias visibles para tus permisos.',
         for (final s in positions)

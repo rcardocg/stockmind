@@ -15,7 +15,7 @@ import 'package:stockmind/providers/auth_provider.dart';
 import 'package:stockmind/screens/warehouse/register_product_screen.dart';
 import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/providers/inventory_flow_provider.dart';
-import 'package:stockmind/screens/admin/admin_dashboard_screen.dart';
+import 'package:stockmind/screens/organization/organization_screen.dart';
 import 'package:stockmind/screens/auth/login_screen.dart';
 import 'package:stockmind/screens/clinic/clinic_home_screen.dart';
 import 'package:stockmind/screens/warehouse/inventory_flow_screen.dart';
@@ -23,6 +23,9 @@ import 'package:stockmind/screens/warehouse/inventory_qr_screen.dart';
 import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
 
 import 'support/auth_storage.dart';
+
+import 'package:stockmind/repositories/simple_warehouse_repository.dart';
+import 'package:stockmind/repositories/organization_repository.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -69,7 +72,7 @@ void main() {
       for (final role in ['ADMIN', 'WAREHOUSE', 'CLINIC'])
         expect(find.text('Entrar como $role'), findsOneWidget);
       await tapVisible(tester, find.text('Entrar como ADMIN'));
-      expect(find.byType(AdminDashboardScreen), findsOneWidget);
+      expect(find.byType(OrganizationScreen), findsOneWidget);
       await tapVisible(tester, find.text('Abrir almacén'));
       expect(find.byType(WarehouseHomeScreen), findsOneWidget);
       await tapVisible(tester, find.text('Recibir productos'));
@@ -158,6 +161,10 @@ void main() {
       expect(tester.getRect(save).bottom, lessThanOrEqualTo(606));
       expect(save.hitTestable(), findsOneWidget);
 
+      await tapVisible(
+        tester,
+        find.text('Opciones de almacenamiento y reposición'),
+      );
       final lastField = find.widgetWithText(
         TextField,
         'Criticidad clínica (1 a 5)',
@@ -218,7 +225,10 @@ void main() {
       await tapVisible(tester, find.text('Entrar como WAREHOUSE'));
       await tapVisible(tester, find.text('Recibir productos'));
       await tapVisible(tester, find.text('Recibir productos'));
-      final reason = find.widgetWithText(TextField, 'Motivo si no hay pedido');
+      final reason = find.widgetWithText(
+        TextField,
+        'Motivo de ingreso (obligatorio sin pedido)',
+      );
       await tester.ensureVisible(reason);
       await tester.tap(reason);
       tester.view.viewInsets = const FakeViewPadding(bottom: 240);
@@ -272,6 +282,37 @@ void main() {
     );
     expect(requests, isEmpty);
   });
+  test(
+    'Un comando del almacén sencillo bloquea cambiar a DEV y conserva su ID',
+    () async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      const request = (
+        command: (
+          id: 'simple-pending',
+          action: 'salida',
+          data: <String, dynamic>{},
+        ),
+        context: OrganizationContext(
+          empresaId: 'e',
+          sucursalId: 's',
+          tipo: 'otro',
+          rol: 'inventario',
+          administrador: false,
+        ),
+        user: 'u',
+      );
+      container.read(pendingSimpleWarehouseProvider.notifier).state = request;
+      await expectLater(
+        container.read(authProvider.notifier).loginAsDev(UserRole.WAREHOUSE),
+        throwsStateError,
+      );
+      expect(container.read(pendingSimpleWarehouseProvider), request);
+      expect(container.read(developmentRoleProvider), isNull);
+      expect(requests, isEmpty);
+    },
+  );
+
   test('Cambiar a desarrollo conserva comandos reales pendientes; salir descarta solo los de desarrollo', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);

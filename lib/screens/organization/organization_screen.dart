@@ -12,13 +12,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
 import '../../models/inventory_qr.dart';
+import '../../models/enums.dart';
+import '../../providers/development_provider.dart';
 import '../../widgets/qr_configuration_dialog.dart';
 import '../../repositories/organization_repository.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventory_flow_provider.dart';
 import 'staff_agenda_screen.dart';
-import 'organization_preparation_screen.dart';
+import 'organization_management_section.dart';
+import '../../widgets/organization_form_dialog.dart';
 
 class OrganizationScreen extends ConsumerStatefulWidget {
   const OrganizationScreen({super.key});
@@ -44,6 +47,8 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   String invitationError = '';
   String notice = '';
   String get uid => repo.client.auth.currentUser!.id;
+  bool get developmentPreview =>
+      kDebugMode && ref.read(developmentRoleProvider) == UserRole.ADMIN;
   bool get newAccount =>
       membershipsLoaded &&
       !members.any((m) => m['usuario_id'] == uid) &&
@@ -62,16 +67,20 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   @override
   void initState() {
     super.initState();
-    reload();
+    if (developmentPreview) {
+      busy = false;
+    } else {
+      reload();
+    }
   }
 
-  Future<void> reload() async {
+  Future<void> reload({bool refresh = false}) async {
     if (!mounted) return;
     setState(() {
       busy = true;
       error = '';
       invitationError = '';
-      membershipsLoaded = false;
+      if (!refresh) membershipsLoaded = false;
       invitations = [];
       sentInvitations = [];
     });
@@ -199,69 +208,12 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     Map<String, Map<String, String>> choices = const {},
     String confirmLabel = 'Guardar',
   }) async {
-    final values = <String, String>{};
-    final key = GlobalKey<FormState>();
-    return showDialog<Map<String, String>>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: 480,
-          child: Form(
-            key: key,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final f in fields)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: choices.containsKey(f)
-                          ? DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              decoration: InputDecoration(labelText: f),
-                              items: choices[f]!.entries
-                                  .map(
-                                    (e) => DropdownMenuItem(
-                                      value: e.key,
-                                      child: Text(
-                                        e.value,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) => values[f] = v!,
-                              validator: (v) => v == null ? 'Requerido' : null,
-                            )
-                          : TextFormField(
-                              onSaved: (value) => values[f] = value!.trim(),
-                              decoration: InputDecoration(labelText: f),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Requerido'
-                                  : null,
-                            ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!key.currentState!.validate()) return;
-              key.currentState!.save();
-              Navigator.pop(context, values);
-            },
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
+    return showOrganizationForm(
+      context,
+      title: title,
+      fields: fields,
+      choices: choices,
+      confirmLabel: confirmLabel,
     );
   }
 
@@ -307,29 +259,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     await chooseBranch(created!['sucursal']['id'] as String);
     if (!mounted || error.isNotEmpty) return;
     setState(() => notice = registrationNotice);
-    await openPreparation();
-  }
-
-  Future<void> openPreparation() async {
-    if (selected == null || !admin) return;
-    if (branch == null) {
-      setState(
-        () => error =
-            'Selecciona una sucursal antes de preparar la organización.',
-      );
-      return;
-    }
-    final hospitalName = selected!['nombre'] as String;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OrganizationPreparationScreen(
-          hospitalName: hospitalName,
-          empresaId: company!,
-          sucursalId: branch!,
-        ),
-      ),
-    );
   }
 
   Future<void> configureQr() async {
@@ -402,27 +331,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     } else if (ctx.warehouse) {
       await Navigator.pushNamed(context, RouteNames.WAREHOUSE_HOME);
     }
-  }
-
-  Future<void> createBranch() async {
-    final v = await form('Crear sucursal', [
-      'Código',
-      'Nombre',
-      'Dirección',
-      'Departamento',
-      'Municipio',
-    ]);
-    if (v == null) return;
-    await action(() async {
-      await repo.operate('crear_sucursal', {
-        'empresa_id': company,
-        'codigo': v['Código'],
-        'nombre': v['Nombre'],
-        'direccion': v['Dirección'],
-        'departamento': v['Departamento'],
-        'municipio': v['Municipio'],
-      });
-    });
   }
 
   Future<void> enableSpecialty() async {
@@ -600,7 +508,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     final ctx = membershipsLoaded ? contextSelection : null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(admin ? 'Panel Administrador' : 'Mi organización'),
+        title: Text(
+          admin || developmentPreview
+              ? 'Panel Administrador'
+              : 'Mi organización',
+        ),
         actions: [
           if (kDebugMode)
             IconButton(
@@ -618,9 +530,21 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
             tooltip: 'Cerrar sesión',
             onPressed: busy
                 ? null
-                : () => action(() async {
-                    await repo.client.auth.signOut();
-                  }),
+                : () async {
+                    if (developmentPreview) {
+                      await ref.read(authProvider.notifier).logout();
+                      if (!context.mounted) return;
+                      Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        RouteNames.LOGIN,
+                        (_) => false,
+                      );
+                    } else {
+                      await action(() async {
+                        await repo.client.auth.signOut();
+                      });
+                    }
+                  },
             icon: const Icon(Icons.logout),
           ),
         ],
@@ -631,361 +555,402 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           child: ListView(
             padding: AppTheme.pagePadding,
             children: [
-              Card(
-                child: Padding(
-                  padding: AppTheme.sectionPadding,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children:
-                        [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.business_rounded,
-                                    color: AppTheme.primary,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Empresa y sucursal',
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+              if (developmentPreview) ...[
+                const Text(
+                  'Vista de desarrollo: los registros requieren una sesión real.',
+                ),
+                const OrganizationManagementSection(
+                  empresaId: '',
+                  enabled: false,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.warehouse_rounded),
+                  title: const Text('Abrir almacén'),
+                  onTap: () =>
+                      Navigator.pushNamed(context, RouteNames.WAREHOUSE_HOME),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.medical_services_rounded),
+                  title: const Text('Abrir clínica'),
+                  onTap: () =>
+                      Navigator.pushNamed(context, RouteNames.CLINIC_HOME),
+                ),
+              ] else
+                Card(
+                  child: Padding(
+                    padding: AppTheme.sectionPadding,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children:
+                          [
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.business_rounded,
+                                      color: AppTheme.primary,
                                     ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              if (busy) const LinearProgressIndicator(),
-                              if (error.isNotEmpty) Text(error),
-                              if (notice.isNotEmpty) Text(notice),
-                              if (ctx != null) Text('Perfil: ${ctx.nombreRol}'),
-                              if (invitationError.isNotEmpty)
-                                Text(invitationError),
-                              if (baseSchema && !clinicEnabled)
-                                const Text(
-                                  'Invitaciones y administración clínica avanzada pendientes de habilitar. '
-                                  'Puedes registrar tu empresa y consultar sus códigos QR.',
-                                ),
-                              if (!busy &&
-                                  (error.isNotEmpty ||
-                                      invitationError.isNotEmpty))
-                                TextButton(
-                                  onPressed: reload,
-                                  child: const Text('Reintentar carga'),
-                                ),
-                              for (final i in invitations)
-                                Card(
-                                  child: ListTile(
-                                    title: Text(
-                                      'Invitación pendiente: ${i['email']}',
-                                    ),
-                                    subtitle: Text('Vence ${i['vence_en']}'),
-                                    trailing: FilledButton(
-                                      onPressed: busy
-                                          ? null
-                                          : () => action(() async {
-                                              await repo.operate(
-                                                'aceptar_invitacion',
-                                                {'id': i['id']},
-                                              );
-                                            }),
-                                      child: const Text('Aceptar'),
-                                    ),
-                                  ),
-                                ),
-                              if (membershipsLoaded &&
-                                  !busy &&
-                                  !members.any(
-                                    (m) =>
-                                        m['usuario_id'] == uid &&
-                                        m['is_active'] == true,
-                                  ))
-                                Text(
-                                  newAccount
-                                      ? 'No tienes membresías activas. Registra tu empresa o acepta una invitación.'
-                                      : 'No tienes membresías activas. Solicita al administrador que revise tu acceso.',
-                                ),
-                              if (newAccount)
-                                FilledButton(
-                                  onPressed: busy || !membershipsLoaded
-                                      ? null
-                                      : createCompany,
-                                  child: const Text('Registrar mi empresa'),
-                                ),
-                              if (newAccount)
-                                const Text(
-                                  'El tipo de empresa es una clasificación; no acredita verificación legal. La membresía es independiente de una suscripción comercial.',
-                                ),
-                              DropdownButtonFormField<String>(
-                                key: ValueKey('empresa-$company'),
-                                initialValue: company,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Empresa',
-                                ),
-                                items: companies
-                                    .map(
-                                      (c) => DropdownMenuItem<String>(
-                                        value: c['id'],
-                                        child: Text(
-                                          '${c['codigo']} · ${c['nombre']}',
-                                          overflow: TextOverflow.ellipsis,
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Empresa y sucursal',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
                                         ),
                                       ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  OrganizationRepository.current = null;
-                                  ref
-                                          .read(
-                                            organizationContextProvider
-                                                .notifier,
-                                          )
-                                          .state =
-                                      null;
-                                  setState(() {
-                                    company = v;
-                                    branch = null;
-                                  });
-                                },
-                              ),
-                              if (company != null)
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 16),
+                                if (busy) const LinearProgressIndicator(),
+                                if (error.isNotEmpty) Text(error),
+                                if (notice.isNotEmpty) Text(notice),
+                                if (ctx != null)
+                                  Text('Perfil: ${ctx.nombreRol}'),
+                                if (invitationError.isNotEmpty)
+                                  Text(invitationError),
+                                if (baseSchema && !clinicEnabled)
+                                  const Text(
+                                    'Invitaciones y administración clínica avanzada pendientes de habilitar. '
+                                    'Puedes registrar tu empresa y consultar sus códigos QR.',
+                                  ),
+                                if (!busy &&
+                                    (error.isNotEmpty ||
+                                        invitationError.isNotEmpty))
+                                  TextButton(
+                                    onPressed: reload,
+                                    child: const Text('Reintentar carga'),
+                                  ),
+                                for (final i in invitations)
+                                  Card(
+                                    child: ListTile(
+                                      title: Text(
+                                        'Invitación pendiente: ${i['email']}',
+                                      ),
+                                      subtitle: Text('Vence ${i['vence_en']}'),
+                                      trailing: FilledButton(
+                                        onPressed: busy
+                                            ? null
+                                            : () => action(() async {
+                                                await repo.operate(
+                                                  'aceptar_invitacion',
+                                                  {'id': i['id']},
+                                                );
+                                              }),
+                                        child: const Text('Aceptar'),
+                                      ),
+                                    ),
+                                  ),
+                                if (membershipsLoaded &&
+                                    !busy &&
+                                    !members.any(
+                                      (m) =>
+                                          m['usuario_id'] == uid &&
+                                          m['is_active'] == true,
+                                    ))
+                                  Text(
+                                    newAccount
+                                        ? 'No tienes membresías activas. Registra tu empresa o acepta una invitación.'
+                                        : 'No tienes membresías activas. Solicita al administrador que revise tu acceso.',
+                                  ),
+                                if (newAccount)
+                                  FilledButton(
+                                    onPressed: busy || !membershipsLoaded
+                                        ? null
+                                        : createCompany,
+                                    child: const Text('Registrar mi empresa'),
+                                  ),
+                                if (newAccount)
+                                  const Text(
+                                    'El tipo de empresa es una clasificación; no acredita verificación legal. La membresía es independiente de una suscripción comercial.',
+                                  ),
                                 DropdownButtonFormField<String>(
-                                  key: ValueKey('$company-$branch'),
-                                  initialValue: branch,
+                                  key: ValueKey('empresa-$company'),
+                                  initialValue: company,
                                   isExpanded: true,
                                   decoration: const InputDecoration(
-                                    labelText: 'Sucursal autorizada',
+                                    labelText: 'Empresa',
                                   ),
-                                  items: branches
-                                      .where(
-                                        (b) =>
-                                            b['empresa_id'] == company &&
-                                            ownBranches.any(
-                                              (u) =>
-                                                  u['sucursal_id'] == b['id'],
-                                            ),
-                                      )
+                                  items: companies
                                       .map(
-                                        (b) => DropdownMenuItem<String>(
-                                          value: b['id'],
+                                        (c) => DropdownMenuItem<String>(
+                                          value: c['id'],
                                           child: Text(
-                                            b['nombre'],
+                                            '${c['codigo']} · ${c['nombre']}',
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
                                       )
                                       .toList(),
-                                  onChanged: (v) {
-                                    if (v != null) chooseBranch(v);
-                                  },
+                                  onChanged: busy
+                                      ? null
+                                      : (v) {
+                                          OrganizationRepository.current = null;
+                                          ref
+                                                  .read(
+                                                    organizationContextProvider
+                                                        .notifier,
+                                                  )
+                                                  .state =
+                                              null;
+                                          setState(() {
+                                            company = v;
+                                            branch = null;
+                                          });
+                                        },
                                 ),
-                              if (admin) ...[
-                                FilledButton.icon(
-                                  onPressed: busy ? null : openPreparation,
-                                  icon: const Icon(Icons.settings_rounded),
-                                  label: const Text('Preparar organización'),
-                                ),
-                                TextButton.icon(
-                                  onPressed: busy ? null : configureQr,
-                                  icon: const Icon(Icons.qr_code),
-                                  label: const Text('Configurar códigos QR'),
-                                ),
-                                const Divider(),
-                                const Text(
-                                  'ADMINISTRACIÓN',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.textSecondary,
-                                  ),
-                                ),
-                                for (final inv in sentInvitations.where(
-                                  (i) =>
-                                      i['empresa_id'] == company &&
-                                      i['aceptado_en'] == null &&
-                                      i['revocado'] == false,
-                                ))
-                                  Card(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(12),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Invitación: ${inv['email']}'),
-                                          Text('Vence ${inv['vence_en']}'),
-                                          Wrap(
-                                            spacing: 12,
-                                            children: [
-                                              TextButton(
-                                                onPressed: busy
-                                                    ? null
-                                                    : () => action(() async {
-                                                        await repo
-                                                            .client
-                                                            .functions
-                                                            .invoke(
-                                                              'send-staff-invitation',
-                                                              body: {
-                                                                'invitation_id':
-                                                                    inv['id'],
-                                                              },
-                                                            );
-                                                      }),
-                                                child: const Text(
-                                                  'Reenviar correo',
-                                                ),
+                                if (company != null)
+                                  DropdownButtonFormField<String>(
+                                    key: ValueKey('$company-$branch'),
+                                    initialValue: branch,
+                                    isExpanded: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Sucursal autorizada',
+                                    ),
+                                    items: branches
+                                        .where(
+                                          (b) =>
+                                              b['empresa_id'] == company &&
+                                              ownBranches.any(
+                                                (u) =>
+                                                    u['sucursal_id'] == b['id'],
                                               ),
-                                              TextButton(
-                                                onPressed: busy
-                                                    ? null
-                                                    : () => action(() async {
-                                                        await repo.operate(
-                                                          'revocar_invitacion',
-                                                          {
-                                                            'empresa_id':
-                                                                company,
-                                                            'id': inv['id'],
-                                                          },
-                                                        );
-                                                      }),
-                                                child: const Text(
-                                                  'Revocar invitación',
-                                                ),
-                                              ),
-                                            ],
+                                        )
+                                        .map(
+                                          (b) => DropdownMenuItem<String>(
+                                            value: b['id'],
+                                            child: Text(
+                                              b['nombre'],
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
-                                        ],
+                                        )
+                                        .toList(),
+                                    onChanged: busy
+                                        ? null
+                                        : (v) {
+                                            if (v != null) chooseBranch(v);
+                                          },
+                                  ),
+                                if (admin) ...[
+                                  OrganizationManagementSection(
+                                    key: ValueKey(company),
+                                    empresaId: company!,
+                                    sucursalId: branch,
+                                    clinical: const [
+                                      'hospital',
+                                      'clinica',
+                                      'sanatorio',
+                                      'laboratorio',
+                                    ].contains(selected?['tipo']),
+                                    enabled: !busy,
+                                    clinicEnabled: clinicEnabled,
+                                    onChanged: () => reload(refresh: true),
+                                    onDoctorAssigned: (clinicId) async {
+                                      await reload(refresh: true);
+                                      if (mounted && error.isEmpty) {
+                                        await chooseBranch(clinicId);
+                                      }
+                                    },
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: busy ? null : configureQr,
+                                    icon: const Icon(Icons.qr_code),
+                                    label: const Text('Configurar códigos QR'),
+                                  ),
+                                  const Divider(),
+                                  const Text(
+                                    'ADMINISTRACIÓN',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.textSecondary,
+                                    ),
+                                  ),
+                                  for (final inv in sentInvitations.where(
+                                    (i) =>
+                                        i['empresa_id'] == company &&
+                                        i['aceptado_en'] == null &&
+                                        i['revocado'] == false,
+                                  ))
+                                    Card(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text('Invitación: ${inv['email']}'),
+                                            Text('Vence ${inv['vence_en']}'),
+                                            Wrap(
+                                              spacing: 12,
+                                              children: [
+                                                TextButton(
+                                                  onPressed: busy
+                                                      ? null
+                                                      : () => action(() async {
+                                                          await repo
+                                                              .client
+                                                              .functions
+                                                              .invoke(
+                                                                'send-staff-invitation',
+                                                                body: {
+                                                                  'invitation_id':
+                                                                      inv['id'],
+                                                                },
+                                                              );
+                                                        }),
+                                                  child: const Text(
+                                                    'Reenviar correo',
+                                                  ),
+                                                ),
+                                                TextButton(
+                                                  onPressed: busy
+                                                      ? null
+                                                      : () => action(() async {
+                                                          await repo.operate(
+                                                            'revocar_invitacion',
+                                                            {
+                                                              'empresa_id':
+                                                                  company,
+                                                              'id': inv['id'],
+                                                            },
+                                                          );
+                                                        }),
+                                                  child: const Text(
+                                                    'Revocar invitación',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                TextButton(
-                                  onPressed: busy ? null : createBranch,
-                                  child: const Text('Crear sucursal'),
-                                ),
-                                if (const [
-                                  'hospital',
-                                  'clinica',
-                                  'sanatorio',
-                                  'laboratorio',
-                                ].contains(selected?['tipo']))
+                                  if (const [
+                                    'hospital',
+                                    'clinica',
+                                    'sanatorio',
+                                    'laboratorio',
+                                  ].contains(selected?['tipo']))
+                                    TextButton(
+                                      onPressed: busy || baseSchema
+                                          ? null
+                                          : enableSpecialty,
+                                      child: const Text(
+                                        'Habilitar especialidad por sede',
+                                      ),
+                                    ),
                                   TextButton(
                                     onPressed: busy || baseSchema
                                         ? null
-                                        : enableSpecialty,
-                                    child: const Text(
-                                      'Habilitar especialidad por sede',
-                                    ),
+                                        : invite,
+                                    child: const Text('Invitar personal'),
                                   ),
-                                TextButton(
-                                  onPressed: busy || baseSchema ? null : invite,
-                                  child: const Text('Invitar personal'),
-                                ),
-                                if (ctx?.salud == true)
+                                  if (ctx?.salud == true)
+                                    TextButton(
+                                      onPressed: busy || baseSchema
+                                          ? null
+                                          : assignPatient,
+                                      child: const Text(
+                                        'Asignar o revocar médico de paciente',
+                                      ),
+                                    ),
                                   TextButton(
                                     onPressed: busy || baseSchema
                                         ? null
-                                        : assignPatient,
-                                    child: const Text(
-                                      'Asignar o revocar médico de paciente',
-                                    ),
-                                  ),
-                                TextButton(
-                                  onPressed: busy || baseSchema
-                                      ? null
-                                      : () => action(() async {
-                                          final staff = await repo.rows(
-                                            'usuarios_empresa',
-                                            empresaId: company,
-                                          );
-                                          final v = await form(
-                                            'Activar o suspender membresía',
-                                            ['Usuario', 'Estado'],
-                                            choices: {
-                                              'Usuario': {
-                                                for (final m in staff.where(
-                                                  (m) => m['usuario_id'] != uid,
-                                                ))
-                                                  m['usuario_id']:
-                                                      m['usuario_id'],
-                                              },
-                                              'Estado': {
-                                                'false': 'Suspender',
-                                                'true': 'Activar',
-                                              },
-                                            },
-                                          );
-                                          if (v != null)
-                                            await repo.operate(
-                                              'estado_membresia',
-                                              {
-                                                'empresa_id': company,
-                                                'usuario_id': v['Usuario'],
-                                                'is_active':
-                                                    v['Estado'] == 'true',
+                                        : () => action(() async {
+                                            final staff = await repo.rows(
+                                              'usuarios_empresa',
+                                              empresaId: company,
+                                            );
+                                            final v = await form(
+                                              'Activar o suspender membresía',
+                                              ['Usuario', 'Estado'],
+                                              choices: {
+                                                'Usuario': {
+                                                  for (final m in staff.where(
+                                                    (m) =>
+                                                        m['usuario_id'] != uid,
+                                                  ))
+                                                    m['usuario_id']:
+                                                        m['usuario_id'],
+                                                },
+                                                'Estado': {
+                                                  'false': 'Suspender',
+                                                  'true': 'Activar',
+                                                },
                                               },
                                             );
-                                        }),
-                                  child: const Text(
-                                    'Gestionar estado de personal',
-                                  ),
-                                ),
-                              ],
-                              if (ctx?.medico == true && clinicEnabled)
-                                FilledButton(
-                                  onPressed: () => Navigator.pushNamed(
-                                    context,
-                                    RouteNames.CLINIC_HOME,
-                                  ),
-                                  child: const Text(
-                                    'Mis pacientes y consultas',
-                                  ),
-                                ),
-                              if (ctx?.warehouse == true)
-                                FilledButton(
-                                  onPressed: () => Navigator.pushNamed(
-                                    context,
-                                    RouteNames.WAREHOUSE_HOME,
-                                  ),
-                                  child: const Text('Inventario'),
-                                ),
-                              if (clinicEnabled &&
-                                  ctx?.salud == true &&
-                                  (ctx?.rol == 'secretaria' || admin))
-                                FilledButton(
-                                  onPressed: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const StaffAgendaScreen(),
+                                            if (v != null)
+                                              await repo.operate(
+                                                'estado_membresia',
+                                                {
+                                                  'empresa_id': company,
+                                                  'usuario_id': v['Usuario'],
+                                                  'is_active':
+                                                      v['Estado'] == 'true',
+                                                },
+                                              );
+                                          }),
+                                    child: const Text(
+                                      'Gestionar estado de personal',
                                     ),
                                   ),
-                                  child: const Text(
-                                    'Registro administrativo y agenda',
+                                ],
+                                if (ctx?.medico == true && clinicEnabled)
+                                  FilledButton(
+                                    onPressed: () => Navigator.pushNamed(
+                                      context,
+                                      RouteNames.CLINIC_HOME,
+                                    ),
+                                    child: const Text(
+                                      'Mis pacientes y consultas',
+                                    ),
                                   ),
-                                ),
-                              if (company != null)
-                                TextButton(
-                                  onPressed: reload,
-                                  child: const Text(
-                                    'Actualizar membresías e invitaciones',
+                                if (ctx?.warehouse == true)
+                                  FilledButton(
+                                    onPressed: () => Navigator.pushNamed(
+                                      context,
+                                      RouteNames.WAREHOUSE_HOME,
+                                    ),
+                                    child: const Text('Inventario'),
                                   ),
+                                if (clinicEnabled &&
+                                    ctx?.salud == true &&
+                                    (ctx?.rol == 'secretaria' || admin))
+                                  FilledButton(
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const StaffAgendaScreen(),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Registro administrativo y agenda',
+                                    ),
+                                  ),
+                                if (company != null)
+                                  TextButton(
+                                    onPressed: reload,
+                                    child: const Text(
+                                      'Actualizar membresías e invitaciones',
+                                    ),
+                                  ),
+                              ]
+                              .map(
+                                (child) => Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  child: child,
                                 ),
-                            ]
-                            .map(
-                              (child) => Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 6,
-                                ),
-                                child: child,
-                              ),
-                            )
-                            .toList(),
+                              )
+                              .toList(),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

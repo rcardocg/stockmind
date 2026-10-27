@@ -158,6 +158,12 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
                 Text('Cantidad: ${data['cantidad']}'),
               if (data['existencia_id'] != null)
                 const Text('Se operará sobre la existencia seleccionada.'),
+              if (data['proveedor'] != null)
+                Text('Proveedor: ${data['proveedor']}'),
+              if (data['fecha'] != null)
+                Text(
+                  'Fecha de operación: ${DateTime.parse(data['fecha']).toLocal()}',
+                ),
               if (data['motivo'] != null) Text('Motivo: ${data['motivo']}'),
               for (final line in (data['lineas'] as List? ?? []))
                 Text(
@@ -212,6 +218,7 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
       pendingNotifier.state = null;
       container.invalidate(inventoryFlowRowsProvider);
       container.invalidate(lotsProvider);
+      container.invalidate(inventoryProvider);
       if (!mounted) return;
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
@@ -303,8 +310,8 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
     Map<String, dynamic>? seed,
   }) async {
     try {
-      final products = ref.read(inventoryProvider).valueOrNull ?? [];
-      final shelves = ref.read(shelvesProvider).valueOrNull ?? [];
+      final products = await ref.read(inventoryProvider.future);
+      final shelves = await ref.read(shelvesProvider.future);
       final lines = receipt == null
           ? <Map<String, dynamic>>[]
           : (await ref
@@ -1175,6 +1182,7 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
     text:
         '${widget.lines.fold<num>(0, (sum, l) => sum + ((l['costo_compartido'] as num?) ?? 0))}',
   );
+  String? _error;
   late String? _base = widget.lines.isEmpty
       ? null
       : widget.lines.first['base_costo'] as String?;
@@ -1219,10 +1227,17 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
             const Text(
               'El borrador no aumenta stock. Complete los requisitos antes de validar y ubicar.',
             ),
+            _OperationDateField(
+              controller: _date,
+              label: 'Fecha y hora de operación',
+              includeTime: true,
+            ),
+            const Text(
+              'Puedes guardar una recepción prevista. Valida cuando los productos hayan llegado.',
+            ),
             for (final f in [
-              (_provider, 'Proveedor'),
-              (_date, 'Fecha y hora de recepción (ISO 8601)'),
-              (_reason, 'Motivo si no hay pedido'),
+              (_provider, 'Proveedor *'),
+              (_reason, 'Motivo de ingreso (obligatorio sin pedido)'),
             ])
               Padding(
                 padding: const EdgeInsets.only(top: 12),
@@ -1271,11 +1286,16 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
                   onPressed: () => setState(() => _lines.removeAt(i)),
                 ),
               ),
+            if (widget.products.isEmpty)
+              const Text(
+                'Primero registra un producto en el catálogo para poder recibirlo.',
+              ),
             TextButton.icon(
-              onPressed: () => _line(),
+              onPressed: widget.products.isEmpty ? null : () => _line(),
               icon: const Icon(Icons.add),
               label: const Text('Agregar producto / equipo individual'),
             ),
+            if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
             ExpansionTile(
               initiallyExpanded: (num.tryParse(_shared.text) ?? 0) > 0,
               title: const Text('Costos compartidos (si aplica)'),
@@ -1309,16 +1329,32 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
         child: const Text('Volver'),
       ),
       FilledButton(
-        onPressed: () => Navigator.pop(context, {
-          if (widget.receipt != null) 'id': widget.receipt!['id'],
-          'proveedor': _provider.text.trim(),
-          'fecha': _date.text.trim(),
-          'motivo': _reason.text.trim(),
-          'pedido_id': _order.text.trim(),
-          'lineas': _lines,
-          'costo_compartido': num.tryParse(_shared.text),
-          'base_costo': _base,
-        }),
+        onPressed: () {
+          final cost = num.tryParse(_shared.text.trim());
+          if (_provider.text.trim().isEmpty ||
+              _lines.isEmpty ||
+              (_order.text.isEmpty && _reason.text.trim().isEmpty) ||
+              DateTime.tryParse(_date.text) == null ||
+              cost == null ||
+              !cost.isFinite ||
+              cost < 0 ||
+              (cost > 0 && _base == null)) {
+            setState(
+              () => _error = 'Completa proveedor, fecha, productos y motivo si no hay pedido. Revisa los costos compartidos y su base.',
+            );
+            return;
+          }
+          Navigator.pop(context, {
+            if (widget.receipt != null) 'id': widget.receipt!['id'],
+            'proveedor': _provider.text.trim(),
+            'fecha': DateTime.parse(_date.text).toUtc().toIso8601String(),
+            'motivo': _reason.text.trim(),
+            'pedido_id': _order.text.trim(),
+            'lineas': _lines,
+            'costo_compartido': cost,
+            'base_costo': _base,
+          });
+        },
         child: const Text('Guardar borrador'),
       ),
     ],
@@ -1359,7 +1395,12 @@ class _ReceiptLineDialogState extends ConsumerState<_ReceiptLineDialog> {
       'peso_base',
     ])
       key: TextEditingController(
-        text: '${widget.initial?[key] ?? (key == 'factor' ? '1' : '')}',
+        text:
+            '${widget.initial?[key] ?? (key == 'factor'
+                    ? '1'
+                    : key == 'unidad'
+                    ? widget.products.where((p) => p.id == widget.initial?['producto_id']).firstOrNull?.unidadBase ?? ''
+                    : '')}',
       ),
   };
   @override
@@ -1418,7 +1459,7 @@ class _ReceiptLineDialogState extends ConsumerState<_ReceiptLineDialog> {
           'Lote${product?.requiereLote == true ? ' obligatorio' : ' cuando corresponda'}',
       if (product?.tipo != 'equipo' && product?.tipo != 'consumible')
         'vencimiento':
-            'Vencimiento${product?.requiereVencimiento == true ? ' obligatorio' : ' cuando corresponda'} (ISO 8601)',
+            'Vencimiento${product?.requiereVencimiento == true ? ' obligatorio' : ' cuando corresponda'}',
       if (product?.seguimientoIndividual == true) ...{
         'identificador': 'Identificador individual',
         'serie': 'Serie si existe',
@@ -1465,17 +1506,64 @@ class _ReceiptLineDialogState extends ConsumerState<_ReceiptLineDialog> {
                   for (final p in widget.products) {
                     if (p.id == v) _fields['unidad']!.text = p.unidadBase;
                   }
-                  _fields['vencimiento']!.clear();
+                  for (final key in [
+                    'vencimiento',
+                    'numero_lote',
+                    'identificador',
+                    'serie',
+                    'responsable',
+                    'condicion',
+                    'mantenimiento',
+                    'calibracion',
+                    'revision',
+                  ]) {
+                    _fields[key]!.clear();
+                  }
+                  _fields['factor']!.text = '1';
                 }),
               ),
-              for (final f in labels.entries)
+              for (final f in labels.entries.where(
+                (f) => !['factor', 'peso_base'].contains(f.key),
+              ))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: TextField(
-                    controller: _fields[f.key],
-                    decoration: InputDecoration(labelText: f.value),
-                  ),
+                  child:
+                      [
+                        'vencimiento',
+                        'mantenimiento',
+                        'calibracion',
+                        'revision',
+                      ].contains(f.key)
+                      ? _OperationDateField(
+                          controller: _fields[f.key]!,
+                          label: f.value,
+                        )
+                      : TextField(
+                          controller: _fields[f.key],
+                          keyboardType:
+                              ['cantidad', 'costo_unitario'].contains(f.key)
+                              ? const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                )
+                              : TextInputType.text,
+                          decoration: InputDecoration(labelText: f.value),
+                        ),
                 ),
+              ExpansionTile(
+                title: const Text(
+                  'Conversión de unidades y distribución de costos',
+                ),
+                children: [
+                  for (final key in ['factor', 'peso_base'])
+                    TextField(
+                      controller: _fields[key],
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(labelText: labels[key]),
+                    ),
+                ],
+              ),
               DropdownButtonFormField<String>(
                 key: ValueKey('shelf-$_shelf'),
                 initialValue: _shelf,
@@ -1502,22 +1590,83 @@ class _ReceiptLineDialogState extends ConsumerState<_ReceiptLineDialog> {
           child: const Text('Volver'),
         ),
         FilledButton(
-          onPressed: _product == null || _qrError != null
+          onPressed: _product == null
               ? null
-              : () => Navigator.pop(context, {
-                  'producto_id': _product,
-                  'ubicacion_id': _shelf,
-                  for (final f in _fields.entries)
-                    f.key:
-                        const [
-                          'cantidad',
-                          'factor',
-                          'costo_unitario',
-                          'peso_base',
-                        ].contains(f.key)
-                        ? num.tryParse(f.value.text)
-                        : f.value.text.trim(),
-                }),
+              : () {
+                  final quantity = num.tryParse(_fields['cantidad']!.text);
+                  final factor = num.tryParse(_fields['factor']!.text);
+                  final cost = num.tryParse(_fields['costo_unitario']!.text);
+                  final expiry = _fields['vencimiento']!.text.trim();
+                  final weightText = _fields['peso_base']!.text.trim();
+                  final weight = num.tryParse(weightText);
+                  if (product == null ||
+                      product.tipo == 'pendiente_revision' ||
+                      !product.isActive ||
+                      quantity == null ||
+                      !quantity.isFinite ||
+                      quantity <= 0 ||
+                      factor == null ||
+                      !factor.isFinite ||
+                      factor <= 0 ||
+                      cost == null ||
+                      !cost.isFinite ||
+                      cost < 0 ||
+                      _fields['unidad']!.text.trim().isEmpty ||
+                      _shelf == null ||
+                      (_fields['unidad']!.text.trim() == product.unidadBase &&
+                          factor != 1) ||
+                      (product.requiereLote &&
+                          _fields['numero_lote']!.text.trim().isEmpty) ||
+                      (product.requiereVencimiento && expiry.isEmpty) ||
+                      (expiry.isNotEmpty &&
+                          DateTime.tryParse(expiry) == null) ||
+                      (weightText.isNotEmpty &&
+                          (weight == null ||
+                              !weight.isFinite ||
+                              weight <= 0)) ||
+                      (product.seguimientoIndividual &&
+                          (quantity * factor != 1 ||
+                              [
+                                'identificador',
+                                'responsable',
+                                'condicion',
+                              ].any((k) => _fields[k]!.text.trim().isEmpty)))) {
+                    setState(
+                      () => _qrError = 'Revisa cantidad, unidad, costo, ubicación y requisitos del lote o equipo. El producto debe estar activo y clasificado.',
+                    );
+                    return;
+                  }
+                  for (final key in [
+                    'mantenimiento',
+                    'calibracion',
+                    'revision',
+                  ]) {
+                    if (_fields[key]!.text.trim().isNotEmpty &&
+                        DateTime.tryParse(_fields[key]!.text.trim()) == null) {
+                      setState(
+                        () => _qrError = 'Revisa las fechas del equipo.',
+                      );
+                      return;
+                    }
+                  }
+                  Navigator.pop(context, {
+                    'producto_id': _product,
+                    'ubicacion_id': _shelf,
+                    for (final f in _fields.entries)
+                      f.key:
+                          const [
+                            'cantidad',
+                            'factor',
+                            'costo_unitario',
+                            'peso_base',
+                          ].contains(f.key)
+                          ? num.tryParse(f.value.text)
+                          : f.key == 'vencimiento' &&
+                                ['equipo', 'consumible'].contains(product.tipo)
+                          ? ''
+                          : f.value.text.trim(),
+                  });
+                },
           child: const Text('Agregar al borrador'),
         ),
       ],
@@ -1855,5 +2004,69 @@ class _OutgoingDialogState extends ConsumerState<_OutgoingDialog> {
         ),
       ),
     ],
+  );
+}
+
+class _OperationDateField extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final bool includeTime;
+  const _OperationDateField({
+    required this.controller,
+    required this.label,
+    this.includeTime = false,
+  });
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => ValueListenableBuilder<TextEditingValue>(
+    valueListenable: controller,
+    builder: (context, value, _) {
+      final date = DateTime.tryParse(value.text)?.toLocal();
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        subtitle: Text(
+          date == null
+              ? 'Seleccionar fecha'
+              : '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}'
+                    '${includeTime ? ' · ${TimeOfDay.fromDateTime(date).format(context)}' : ''}',
+        ),
+        trailing: const Icon(Icons.calendar_month),
+        onTap: () async {
+          final initial = date ?? DateTime.now();
+          final picked = await showDatePicker(
+            context: context,
+            initialDate: initial,
+            firstDate: DateTime(initial.year < 2000 ? initial.year : 2000),
+            lastDate: DateTime(
+              initial.year > 2100 ? initial.year : 2100,
+              12,
+              31,
+            ),
+          );
+          if (picked == null || !context.mounted) return;
+          var result = picked;
+          if (includeTime) {
+            final time = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay.fromDateTime(initial),
+            );
+            if (time == null || !context.mounted) return;
+            result = DateTime(
+              picked.year,
+              picked.month,
+              picked.day,
+              time.hour,
+              time.minute,
+            );
+          }
+          controller.text = includeTime
+              ? result.toUtc().toIso8601String()
+              : '${result.year}-${result.month.toString().padLeft(2, '0')}-${result.day.toString().padLeft(2, '0')}';
+        },
+      );
+    },
   );
 }

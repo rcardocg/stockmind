@@ -12,7 +12,11 @@ import 'package:stockmind/repositories/organization_repository.dart';
 import 'package:stockmind/screens/auth/login_screen.dart';
 import 'package:stockmind/screens/clinic/clinic_home_screen.dart';
 import 'package:stockmind/screens/organization/staff_agenda_screen.dart';
-import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
+import 'package:stockmind/screens/warehouse/simple_warehouse_screen.dart';
+import 'package:stockmind/screens/organization/organization_screen.dart';
+import 'package:stockmind/navigation/route_names.dart';
+import 'package:stockmind/models/enums.dart';
+import 'package:stockmind/providers/auth_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'support/auth_storage.dart';
@@ -25,7 +29,12 @@ void main() {
   bool temporary = false;
   bool multipleBranches = false;
   bool suspended = false;
+  bool clinicCreated = false;
   final calls = <Uri>[];
+  final doctorBranches = <String>{};
+  final assignments = <Map<String, dynamic>>[];
+  bool failDoctorAssignment = false;
+  const specialtyId = '00000000-0000-4000-8000-000000000099';
 
   Map<String, dynamic> session() => {
     'access_token':
@@ -50,7 +59,11 @@ void main() {
     temporary = false;
     multipleBranches = false;
     suspended = false;
+    clinicCreated = false;
     calls.clear();
+    doctorBranches.clear();
+    assignments.clear();
+    failDoctorAssignment = false;
     OrganizationRepository.current = null;
     LoginScreen.recovering = false;
     await Supabase.initialize(
@@ -97,7 +110,7 @@ void main() {
                 : [
                     for (final id in [
                       branchId,
-                      if (multipleBranches)
+                      if (multipleBranches || clinicCreated)
                         '00000000-0000-4000-8000-000000000012',
                     ])
                       {
@@ -115,7 +128,7 @@ void main() {
                 : [
                     for (final id in [
                       branchId,
-                      if (multipleBranches)
+                      if (multipleBranches || clinicCreated)
                         '00000000-0000-4000-8000-000000000012',
                     ])
                       {
@@ -123,12 +136,58 @@ void main() {
                         'sucursal_id': id,
                         'usuario_id': userId,
                         'rol': role == 'admin'
-                            ? 'administrador_sucursal'
+                            ? doctorBranches.contains(id)
+                                  ? 'medico'
+                                  : 'administrador_sucursal'
                             : role,
                         'is_active': true,
                       },
                   ],
           };
+        } else if (endpoint == 'preparar_sede') {
+          final data = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(data['p_empresa_id'], companyId);
+          expect(data['p_sucursal_id'], isNull);
+          expect(data['p_datos']['tipo_sede'], 'clinica');
+          clinicCreated = true;
+          result = {'id': '00000000-0000-4000-8000-000000000012'};
+        } else if (endpoint == 'catalogo_preparacion') {
+          result = {
+            'especialidades': [
+              {'id': specialtyId, 'nombre': 'Medicina general'},
+            ],
+            'plantillas': [
+              {
+                'id': 'template',
+                'codigo': 'general',
+                'nombre': 'General',
+                'version': 1,
+              },
+            ],
+          };
+        } else if (endpoint == 'configurar_especialidad_sede') {
+          result = {};
+        } else if (endpoint == 'asignar_personal_directo') {
+          final data = jsonDecode(request.body) as Map<String, dynamic>;
+          assignments.add(data);
+          expect(data['p_usuario_id'], userId);
+          expect(data['p_rol_empresa'], 'administrador');
+          expect(data['p_empresa_id'], companyId);
+          if (failDoctorAssignment) {
+            return http.Response(
+              jsonEncode({
+                'code': '42501',
+                'message': 'Asignación no autorizada',
+              }),
+              403,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+          doctorBranches.add(
+            data['p_asignaciones'][0]['sucursal_id'] as String,
+          );
+          result = {};
         } else if (endpoint == 'usuarios_sucursales') {
           result = {'especialidades': <String>[]};
         } else if (endpoint == 'agenda_clinica') {
@@ -200,7 +259,7 @@ void main() {
             isFalse,
           );
         case 'inventario':
-          expect(find.byType(WarehouseHomeScreen), findsOneWidget);
+          expect(find.byType(SimpleWarehouseScreen), findsOneWidget);
         case 'secretaria':
         case 'administrador_sucursal':
           expect(find.byType(StaffAgendaScreen), findsOneWidget);
@@ -210,7 +269,9 @@ void main() {
           );
         case 'admin':
           expect(find.text('Panel Administrador'), findsOneWidget);
-          expect(find.text('Crear sucursal'), findsOneWidget);
+          expect(find.text('Registrar nueva clínica'), findsOneWidget);
+          expect(find.text('Registrar personal'), findsOneWidget);
+          expect(find.text('Preparar organización'), findsNothing);
         case 'lector':
           expect(find.text('Mi organización'), findsOneWidget);
           expect(find.byType(ClinicHomeScreen), findsNothing);
@@ -218,6 +279,219 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
+  }
+
+  testWidgets(
+    'creating a clinic refreshes the unified panel without losing its selection',
+    (tester) async {
+      role = 'admin';
+      await open(tester);
+      final create = find.text('Registrar nueva clínica');
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      // The section keeps its progress indicator active while the dialog is open.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      for (final label in ['Dirección', 'Departamento', 'Municipio']) {
+        final field = find.widgetWithText(TextFormField, label);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, 'Prueba $label');
+      }
+      final save = find.text('Continuar');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(clinicCreated, isTrue);
+      expect(find.text('Clínica registrada correctamente.'), findsOneWidget);
+      expect(find.text('Panel Administrador'), findsOneWidget);
+      expect(OrganizationRepository.current?.sucursalId, branchId);
+      final branches = find.widgetWithText(
+        DropdownButtonFormField<String>,
+        'Sucursal autorizada',
+      );
+      await Scrollable.ensureVisible(tester.element(branches), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(branches);
+      await tester.pumpAndSettle();
+      expect(find.text('Clínica Norte'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  Future<void> ownerRegistration(
+    WidgetTester tester, {
+    bool north = false,
+  }) async {
+    final button = find.text('Atender como médico');
+    await Scrollable.ensureVisible(tester.element(button), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    if (north) {
+      await tester.tap(find.text('Clínica Central · CENTRAL').last);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Clínica Norte · CENTRAL').last);
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    for (final label in [
+      'Continuar',
+      'Medicina general',
+      'Continuar',
+      'Continuar',
+    ]) {
+      await tester.tap(find.text(label).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('administration alone does not grant clinical access', (
+    tester,
+  ) async {
+    role = 'admin';
+    await open(tester);
+    expect(OrganizationRepository.context.medico, isFalse);
+    expect(find.text('Mis pacientes y consultas'), findsNothing);
+    Navigator.of(tester.element(find.byType(OrganizationScreen)))
+        .pushNamed(RouteNames.CLINIC_HOME);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Acceso no autorizado. Regrese a Mi organización.'),
+      findsOneWidget,
+    );
+    expect(assignments, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final north in [false, true]) {
+    testWidgets(
+      'owner attends with the same account and retains administration, north: $north',
+      (tester) async {
+        role = 'admin';
+        multipleBranches = north;
+        await open(tester);
+        await ownerRegistration(tester, north: north);
+        final clinic = north
+            ? '00000000-0000-4000-8000-000000000012'
+            : branchId;
+        expect(assignments.single['p_asignaciones'], [
+          {
+            'sucursal_id': clinic,
+            'rol': 'medico',
+            'especialidades': [specialtyId],
+          },
+        ]);
+        expect(OrganizationRepository.context.administrador, isTrue);
+        expect(OrganizationRepository.context.medico, isTrue);
+        expect(OrganizationRepository.context.sucursalId, clinic);
+        expect(
+          find.text('Perfil: Administrador de empresa · Doctor'),
+          findsOneWidget,
+        );
+        expect(find.text('Panel Administrador'), findsOneWidget);
+        expect(
+          calls.any(
+            (uri) =>
+                uri.path.contains('/functions/') ||
+                uri.path.endsWith('/signup'),
+          ),
+          isFalse,
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(OrganizationScreen)),
+        );
+        expect(container.read(authProvider)?.role, UserRole.ADMIN);
+        final patients = find.text('Mis pacientes y consultas');
+        await Scrollable.ensureVisible(
+          tester.element(patients),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(patients);
+        await tester.pumpAndSettle();
+        expect(find.byType(ClinicHomeScreen), findsOneWidget);
+        final query = calls.lastWhere((uri) => uri.path.endsWith('/pacientes'));
+        expect(query.queryParameters['empresa_id'], 'eq.$companyId');
+        expect(query.queryParameters['sucursal_id'], 'eq.$clinic');
+        expect(query.queryParameters['medico_usuario_id'], 'eq.$userId');
+        Navigator.of(tester.element(find.byType(ClinicHomeScreen))).pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Panel Administrador'), findsOneWidget);
+        expect(find.text('Registrar personal'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        // A new app instance restores both roles from the server profile.
+        await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+        await tester.pumpAndSettle();
+        if (!north) {
+          expect(OrganizationRepository.context.medico, isTrue);
+          expect(OrganizationRepository.context.administrador, isTrue);
+          expect(find.text('Mis pacientes y consultas'), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'a rejected assignment leaves the owner without clinical access',
+    (tester) async {
+      role = 'admin';
+      failDoctorAssignment = true;
+      await open(tester);
+      await ownerRegistration(tester);
+      expect(
+        find.textContaining('Asignación no autorizada'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((text) => text.data)
+            .join(' | '),
+      );
+      expect(OrganizationRepository.context.administrador, isTrue);
+      expect(OrganizationRepository.context.medico, isFalse);
+      expect(find.text('Mis pacientes y consultas'), findsNothing);
+      expect(doctorBranches, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final route in [
+    RouteNames.ADMIN_DASHBOARD,
+    RouteNames.USERS_MANAGEMENT,
+    RouteNames.CLINICS_MANAGEMENT,
+  ]) {
+    for (final admin in [false, true]) {
+      testWidgets(
+        'legacy route $route requires company administration: $admin',
+        (tester) async {
+          role = admin ? 'admin' : 'lector';
+          await open(tester);
+          Navigator.of(tester.element(find.byType(OrganizationScreen)))
+              .pushNamed(route);
+          await tester.pumpAndSettle();
+          if (admin) {
+            expect(find.byType(OrganizationScreen), findsOneWidget);
+            expect(find.text('Panel Administrador'), findsOneWidget);
+            expect(find.text('Registrar nueva clínica'), findsOneWidget);
+            expect(find.text('Registrar personal'), findsOneWidget);
+            expect(find.text('Preparar organización'), findsNothing);
+          } else {
+            expect(
+              find.text('Acceso no autorizado. Regrese a Mi organización.'),
+              findsOneWidget,
+            );
+            expect(find.byType(OrganizationScreen), findsNothing);
+          }
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
   }
 
   testWidgets('only a new unassigned account can register a company', (

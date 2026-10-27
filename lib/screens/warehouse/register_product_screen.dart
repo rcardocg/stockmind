@@ -83,7 +83,7 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
         'id': widget.item?.id ?? 'pending',
         'tipo': _type,
         'requiere_lote': _type == 'medicamento' || _lot,
-        'requiere_vencimiento': _type == 'equipo'
+        'requiere_vencimiento': ['equipo', 'consumible'].contains(_type)
             ? false
             : _type == 'medicamento' ||
                   _type == 'insumo_vencimiento' ||
@@ -122,6 +122,36 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
         if (json[key] == null)
           throw ArgumentError('Complete los parámetros numéricos');
       }
+      for (final key in [
+        'dias_alerta',
+        'dias_reposicion',
+        'cobertura_dias',
+        'criticidad',
+      ]) {
+        final value = json[key] as num;
+        if (!value.isFinite || value < 0 || value != value.roundToDouble()) {
+          throw ArgumentError(
+            'Los días y la criticidad deben ser números enteros positivos o cero',
+          );
+        }
+        json[key] = value.toInt();
+      }
+      if ((json['criticidad'] as int) < 1 || (json['criticidad'] as int) > 5) {
+        throw ArgumentError('La criticidad debe estar entre 1 y 5');
+      }
+      for (final key in [
+        'espacio_unitario',
+        'stock_seguridad',
+        'stock_maximo',
+      ]) {
+        final value = json[key] as num?;
+        if ((_fields[key]!.text.trim().isNotEmpty && value == null) ||
+            (value != null && (!value.isFinite || value < 0))) {
+          throw ArgumentError(
+            'Revisa los valores de espacio y stock: deben ser números no negativos',
+          );
+        }
+      }
       final item = InventoryItem.fromJson(json);
       if (widget.item == null) {
         await ref.read(inventoryProvider.notifier).addItem(item);
@@ -135,6 +165,39 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  Widget _field(String key) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: TextField(
+      controller: _fields[key],
+      keyboardType:
+          [
+            'sku',
+            'nombre',
+            'categoria',
+            'unidad_base',
+            'condiciones',
+          ].contains(key)
+          ? TextInputType.text
+          : const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: const {
+          'sku': 'Código / SKU',
+          'nombre': 'Nombre del producto',
+          'categoria': 'Categoría (opcional)',
+          'unidad_base': 'Unidad de medida',
+          'condiciones': 'Condiciones de almacenamiento (separadas por coma)',
+          'espacio_unitario': 'Espacio por unidad (opcional)',
+          'dias_alerta': 'Alerta de vencimiento (días)',
+          'dias_reposicion': 'Tiempo de reposición (días)',
+          'stock_seguridad': 'Stock de seguridad',
+          'stock_maximo': 'Stock máximo (opcional)',
+          'cobertura_dias': 'Cobertura objetivo (días)',
+          'criticidad': 'Criticidad clínica (1 a 5)',
+        }[key],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -154,12 +217,12 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
                 'En esta fase puedes consultar productos existentes y sus QR. El registro y la edición del catálogo quedan pendientes.',
               ),
             const Text(
-              'El catálogo define requisitos. Las unidades ingresan mediante recepción y validación.',
+              'Primero guarda el producto. En Recibir productos registra proveedor, fecha, cantidad y lote.',
             ),
             DropdownButtonFormField<String>(
               isExpanded: true,
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'Clasificación'),
+              decoration: const InputDecoration(labelText: 'Tipo de producto'),
               items: [
                 for (final entry in const {
                   'pendiente_revision': 'Pendiente de revisión',
@@ -180,55 +243,51 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
                 _individual = _type == 'equipo';
               }),
             ),
-            CheckboxListTile(
-              value: _type == 'medicamento' || _lot,
-              onChanged: _type == 'medicamento'
-                  ? null
-                  : (v) => setState(() => _lot = v!),
-              title: const Text('Requiere lote'),
-            ),
-            CheckboxListTile(
-              value: _type == 'equipo' ? false : _expiry,
-              onChanged:
-                  [
-                    'medicamento',
-                    'insumo_vencimiento',
-                    'equipo',
-                    'consumible',
-                  ].contains(_type)
-                  ? null
-                  : (v) => setState(() => _expiry = v!),
-              title: const Text('Requiere vencimiento'),
-            ),
-            CheckboxListTile(
-              value: _type == 'equipo' || _individual,
-              onChanged: _type == 'equipo'
-                  ? null
-                  : (v) => setState(() => _individual = v!),
-              title: const Text('Seguimiento individual'),
-            ),
-            for (final f in const {
-              'sku': 'SKU',
-              'nombre': 'Nombre',
-              'categoria': 'Categoría',
-              'unidad_base': 'Unidad base',
-              'condiciones': 'Condiciones requeridas (separadas por coma)',
-              'espacio_unitario':
-                  'Espacio por unidad base (misma unidad que capacidad)',
-              'dias_alerta': 'Alerta de vencimiento (días)',
-              'dias_reposicion': 'Tiempo de reposición (días)',
-              'stock_seguridad': 'Stock de seguridad',
-              'stock_maximo': 'Stock máximo (opcional)',
-              'cobertura_dias': 'Cobertura objetivo (días)',
-              'criticidad': 'Criticidad clínica (1 a 5)',
-            }.entries)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: TextField(
-                  controller: _fields[f.key],
-                  decoration: InputDecoration(labelText: f.value),
+            for (final key in ['sku', 'nombre', 'categoria', 'unidad_base'])
+              _field(key),
+            ExpansionTile(
+              title: const Text('Opciones de almacenamiento y reposición'),
+              children: [
+                CheckboxListTile(
+                  value: _type == 'medicamento' || _lot,
+                  onChanged: _type == 'medicamento'
+                      ? null
+                      : (v) => setState(() => _lot = v!),
+                  title: const Text('Requiere lote'),
                 ),
-              ),
+                CheckboxListTile(
+                  value: ['equipo', 'consumible'].contains(_type)
+                      ? false
+                      : _expiry,
+                  onChanged:
+                      [
+                        'medicamento',
+                        'insumo_vencimiento',
+                        'equipo',
+                        'consumible',
+                      ].contains(_type)
+                      ? null
+                      : (v) => setState(() => _expiry = v!),
+                  title: const Text('Requiere vencimiento'),
+                ),
+                CheckboxListTile(
+                  value: _type == 'equipo' || _individual,
+                  onChanged: _type == 'equipo'
+                      ? null
+                      : (v) => setState(() => _individual = v!),
+                  title: const Text('Seguimiento individual'),
+                ),
+                for (final key in _fields.keys.where(
+                  (key) => ![
+                    'sku',
+                    'nombre',
+                    'categoria',
+                    'unidad_base',
+                  ].contains(key),
+                ))
+                  _field(key),
+              ],
+            ),
             if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
             const SizedBox(height: 16),
             FilledButton(
