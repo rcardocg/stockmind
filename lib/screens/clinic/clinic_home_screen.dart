@@ -17,6 +17,9 @@ import '../../navigation/route_names.dart';
 import '../../providers/appointment_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
+import '../../providers/development_provider.dart';
+import '../../repositories/organization_repository.dart';
+import '../organization/organization_forms_screen.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/custom_app_bar.dart';
 import 'consulta_form_screen.dart';
@@ -306,6 +309,9 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final organization = ref.watch(developmentRoleProvider) == null
+        ? ref.watch(organizationContextProvider)
+        : null;
     final citasAsync = ref.watch(appointmentsProvider);
     final patientsAsync = ref.watch(patientsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
@@ -331,6 +337,17 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: AppTheme.pagePadding,
           children: [
+            if (organization?.medico == true && organization!.clinicaDisponible)
+              OutlinedButton.icon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute<void>(
+                  builder: (_) => OrganizationFormsScreen(
+                    empresaId: organization.empresaId,
+                    sucursalId: organization.sucursalId,
+                  ),
+                )),
+                icon: const Icon(Icons.edit_document),
+                label: const Text('Formularios de mis especialidades'),
+              ),
             // Botones de acción rápida. Emergencia no tiene citas:
             // solo ingreso directo.
             if (sinCitas) ...[

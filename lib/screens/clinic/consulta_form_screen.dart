@@ -15,10 +15,12 @@ import '../../models/consulta_model.dart';
 import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../providers/appointment_provider.dart';
+import '../../providers/development_provider.dart';
 import '../../providers/consulta_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/especialidad_sections.dart';
+import '../../widgets/referral_agenda_section.dart';
 import '../../repositories/organization_repository.dart';
 
 // ╔════════════════════════╗
@@ -115,6 +117,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   bool _showGinecologia = false;
   Map<String, dynamic>? _templateDefinition;
   int? _templateVersion;
+  String? _templateId;
+  bool _templateLoading = false;
+  String? _templateError;
   final Map<String, dynamic> _templateValues = {};
 
   // Resultado
@@ -122,6 +127,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   DateTime? _fechaSeguimiento;
   bool _crearCitaSeguimiento = true;
   String? _derivadoAEspecialidadId;
+  Map<String, dynamic>? _referenceDestination;
   bool _esEmergenciaConfirmada = false;
 
   bool get _isEditing => widget.params.consultaOriginal != null;
@@ -196,54 +202,49 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     _resultado = c?.resultado ?? 'alta';
     _fechaSeguimiento = c?.fechaSeguimiento;
     _derivadoAEspecialidadId = c?.derivadoAEspecialidadId;
+    _referenceDestination = c?.referenciaDestino;
     _esEmergenciaConfirmada = c?.esEmergenciaConfirmada ?? p.isEmergencia;
     _templateValues.addAll(c?.datosAdicionales ?? const {});
+    _templateId = c?.plantillaId;
+    _templateVersion = c?.plantillaVersion;
     if (c?.plantillaSnapshot != null) {
       _templateDefinition = c!.plantillaSnapshot;
-      _templateVersion = c.plantillaVersion;
-    } else if (_selectedEspecialidadId != null) {
+    } else if (!_isEditing && _selectedEspecialidadId != null) {
       Future.microtask(() => _loadTemplate(_selectedEspecialidadId!));
     }
   }
 
   Future<void> _loadTemplate(String especialidadId) async {
-    if (_isEditing && _templateDefinition != null) return;
+    if (_isEditing || !mounted) return;
+    setState(() {
+      _templateLoading = true;
+      _templateError = null;
+    });
     try {
       final ctx = OrganizationRepository.context;
-      final dynamic template;
-      if (ctx.consultaOnly) {
-        template = await Supabase.instance.client.rpc(
-          'plantilla_clinica',
-          params: {
-            'p_empresa_id': ctx.empresaId,
-            'p_sucursal_id': ctx.sucursalId,
-            'p_especialidad_id': especialidadId,
-          },
-        );
-      } else {
-        final rows = await Supabase.instance.client
-            .from('sucursal_especialidades')
-            .select('consulta_plantillas(id,version,definicion)')
-            .eq('empresa_id', ctx.empresaId)
-            .eq('sucursal_id', ctx.sucursalId)
-            .eq('especialidad_id', especialidadId)
-            .eq('is_active', true)
-            .limit(1);
-        template = rows.isEmpty ? null : rows.first['consulta_plantillas'];
-      }
+      final template = await Supabase.instance.client.rpc(
+        'plantilla_clinica',
+        params: {
+          'p_empresa_id': ctx.empresaId,
+          'p_sucursal_id': ctx.sucursalId,
+          'p_especialidad_id': especialidadId,
+        },
+      );
       if (!mounted || _selectedEspecialidadId != especialidadId) return;
       setState(() {
         _templateDefinition = template == null
             ? null
             : Map<String, dynamic>.from(template['definicion'] as Map);
+        _templateId = template?['id'] as String?;
         _templateVersion = template?['version'] as int?;
+        _templateLoading = false;
         _templateValues.clear();
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted && _selectedEspecialidadId == especialidadId) {
         setState(() {
-          _templateDefinition = null;
-          _templateVersion = null;
+          _templateLoading = false;
+          _templateError = OrganizationRepository.describeError(error);
         });
       }
     }
@@ -314,6 +315,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   }
 
   Future<void> _guardarConsulta() async {
+    if (_templateLoading || _templateError != null) return;
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedEspecialidadId == null || _selectedEspecialidadId!.isEmpty) {
@@ -324,12 +326,13 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     }
 
     if (_resultado == 'derivacion' &&
-        (_derivadoAEspecialidadId == null ||
-            _derivadoAEspecialidadId!.isEmpty)) {
+        ((_derivadoAEspecialidadId == null ||
+                _derivadoAEspecialidadId!.isEmpty) ||
+            (!_isEditing && _referenceDestination == null))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Selecciona la especialidad de destino para la derivación.',
+            'Selecciona el receptor y consulta su ocupación antes de referir.',
           ),
         ),
       );
@@ -355,7 +358,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
       // datos_adicionales; emer/general guardan solo el núcleo.
       final tipo = _tipoActual();
       final Map<String, dynamic> datosAdicionales = {
-        if (_templateDefinition != null)
+        if (_templateDefinition != null || _isEditing)
           for (final entry in _templateValues.entries)
             if (entry.value != null && entry.value.toString().trim().isNotEmpty)
               entry.key: entry.value,
@@ -397,6 +400,12 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
         tratamiento: _emptyToNull(_ttoCtrl.text),
         observaciones: _emptyToNull(_obsCtrl.text),
         datosAdicionales: datosAdicionales.isEmpty ? null : datosAdicionales,
+        referenciaDestino: _isEditing
+            ? widget.params.consultaOriginal!.referenciaDestino
+            : _resultado == 'derivacion'
+            ? _referenceDestination
+            : null,
+        plantillaId: _templateId,
         plantillaVersion: _templateVersion,
         requiereSeguimiento: _resultado == 'seguimiento',
         fechaSeguimiento: _resultado == 'seguimiento'
@@ -495,7 +504,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
         break;
       }
     }
-    final bloqueada = widget.params.bloquearEspecialidad;
+    final bloqueada = widget.params.bloquearEspecialidad || _isEditing;
 
     return Scaffold(
       appBar: AppBar(
@@ -586,6 +595,11 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                   } else {
                     _selectedEspecialidadId = especialidades.first.id;
                   }
+                  if (!_isEditing) {
+                    Future.microtask(
+                      () => _loadTemplate(_selectedEspecialidadId!),
+                    );
+                  }
                 }
                 return DropdownButtonFormField<String>(
                   initialValue: _selectedEspecialidadId,
@@ -609,6 +623,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                       : (v) => setState(() {
                           _selectedEspecialidadId = v;
                           _templateDefinition = null;
+                          _templateId = null;
                           _templateVersion = null;
                           _templateValues.clear();
                           // Al cambiar de especialidad, colapsar gine si ya no aplica
@@ -819,6 +834,16 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               maxLines: 2,
             ),
 
+            if (_templateLoading) const LinearProgressIndicator(),
+            if (_templateError != null) ...[
+              Text('No se pudo cargar el formulario: $_templateError'),
+              TextButton(
+                onPressed: _selectedEspecialidadId == null
+                    ? null
+                    : () => _loadTemplate(_selectedEspecialidadId!),
+                child: const Text('Reintentar cargar formulario'),
+              ),
+            ],
             // SECCIÓN 4: Slot por Especialidad (enum).
             // El esqueleto es único; cada tipo monta su sección dedicada.
             const SizedBox(height: 12),
@@ -839,13 +864,17 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                 ),
                 children: [
                   DynamicSpecialtySection(
+                    key: ValueKey(
+                      '$_selectedEspecialidadId-$_templateId-$_templateVersion',
+                    ),
                     definition: _templateDefinition!,
                     values: _templateValues,
                     onChanged: (key, value) => _templateValues[key] = value,
                   ),
                 ],
               ),
-            ] else if (tipoSel == EspecialidadTipo.ginecologia) ...[
+            ] else if (_templateDefinition == null &&
+                tipoSel == EspecialidadTipo.ginecologia) ...[
               ExpansionTile(
                 initiallyExpanded: _showGinecologia,
                 onExpansionChanged: (expanded) =>
@@ -950,7 +979,13 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               ],
               selected: {_resultado},
               onSelectionChanged: (newSelection) {
-                setState(() => _resultado = newSelection.first);
+                setState(() {
+                  _resultado = newSelection.first;
+                  if (!_isEditing) {
+                    _referenceDestination = null;
+                    _derivadoAEspecialidadId = null;
+                  }
+                });
               },
             ),
             const SizedBox(height: 16),
@@ -1016,51 +1051,24 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
               Card(
                 color: AppTheme.secondarySoft,
                 child: Padding(
-                  padding: const EdgeInsets.all(14.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Destino de Derivación',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                  padding: const EdgeInsets.all(14),
+                  child: _isEditing
+                      ? Text(
+                          _referenceDestination == null
+                              ? 'Referencia histórica a especialidad: ${espLista.where((e) => e.id == _derivadoAEspecialidadId).firstOrNull?.nombre ?? 'especialidad registrada'}. Para coordinar otra referencia, registre una nueva atención.'
+                              : 'Referencia guardada: ${_referenceDestination!['sucursal_nombre']} · ${_referenceDestination!['especialidad_nombre']} · ${_referenceDestination!['medico_email']} · ${_referenceDestination!['fecha_propuesta']}. Disponibilidad sin confirmar; no se reservó cita.',
+                        )
+                      : ref.watch(developmentRoleProvider) != null
+                      ? const Text(
+                          'La consulta de agenda requiere una sesión y clínica autorizadas.',
+                        )
+                      : ReferralAgendaSection(
+                          onChanged: (value) {
+                            _referenceDestination = value;
+                            _derivadoAEspecialidadId =
+                                value?['especialidad_id'] as String?;
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      especialidadesAsync.when(
-                        loading: () => const LinearProgressIndicator(),
-                        error: (e, _) => Text('Error: $e'),
-                        data: (especialidades) {
-                          final disponibles = especialidades
-                              .where((e) => e.id != _selectedEspecialidadId)
-                              .toList();
-                          return DropdownButtonFormField<String>(
-                            initialValue: _derivadoAEspecialidadId,
-                            decoration: const InputDecoration(
-                              labelText: 'Derivar a Especialidad *',
-                              border: OutlineInputBorder(),
-                              isDense: true,
-                            ),
-                            items: disponibles
-                                .map(
-                                  (e) => DropdownMenuItem(
-                                    value: e.id,
-                                    child: Text(e.nombre),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) =>
-                                setState(() => _derivadoAEspecialidadId = v),
-                            validator: (v) =>
-                                _resultado == 'derivacion' && v == null
-                                ? 'Selecciona la especialidad de destino'
-                                : null,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -1075,7 +1083,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
 
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: _isSaving ? null : _guardarConsulta,
+              onPressed: _isSaving || _templateLoading || _templateError != null
+                  ? null
+                  : _guardarConsulta,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 backgroundColor: isEmergencia

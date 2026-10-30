@@ -156,7 +156,13 @@ class _ConsultaCardState extends State<ConsultaCard> {
     final gpaFormat = [c.g, c.p, c.a, c.c]
         .where((v) => v != null && v.isNotEmpty)
         .join('/');
-    final hasGineData = tipoDatos == EspecialidadTipo.ginecologia;
+    final snapshotFields = (c.plantillaSnapshot?['fields'] as List? ?? [])
+        .whereType<Map>()
+        .toList();
+    final snapshotKeys = snapshotFields.map((field) => field['key']).toSet();
+    final hasGineData =
+        c.plantillaSnapshot == null &&
+        tipoDatos == EspecialidadTipo.ginecologia;
     // Claves no-gine para reuso futuro (otras especialidades): se listan
     // genéricamente sin asumir ginecología.
     const gineKeys = {
@@ -164,7 +170,11 @@ class _ConsultaCardState extends State<ConsultaCard> {
     };
     final extrasGenericos = (c.datosAdicionales ?? {})
         .entries
-        .where((e) => !gineKeys.contains(e.key))
+        .where(
+          (e) => c.plantillaSnapshot != null
+              ? !snapshotKeys.contains(e.key)
+              : !gineKeys.contains(e.key),
+        )
         .toList();
 
     return Card(
@@ -337,6 +347,20 @@ class _ConsultaCardState extends State<ConsultaCard> {
 
                   // Variables por especialidad (FK): gine solo si trae datos gine,
                   // genéricos para cualquier otra especialidad futura.
+                  if (snapshotFields.isNotEmpty) ...[
+                    _sectionTitle(
+                      'Formulario de especialidad · v${c.plantillaVersion}',
+                    ),
+                    for (final field in snapshotFields)
+                      _detailRow(
+                        field['label'] as String? ?? field['key'].toString(),
+                        c.datosAdicionales?[field['key']] is bool
+                            ? (c.datosAdicionales![field['key']] == true
+                                  ? 'Sí'
+                                  : 'No')
+                            : c.datosAdicionales?[field['key']]?.toString(),
+                      ),
+                  ],
                   if (hasGineData) ...[
                     _sectionTitle('Variables de Especialidad (Ginecología)'),
                     if (gpaFormat.isNotEmpty) _detailRow('G/P/A/C', gpaFormat),
@@ -350,6 +374,17 @@ class _ConsultaCardState extends State<ConsultaCard> {
                     _sectionTitle('Variables de Especialidad'),
                     for (final e in extrasGenericos)
                       _detailRow(e.key, e.value?.toString()),
+                  ],
+
+                  if (c.referenciaDestino != null) ...[
+                    _sectionTitle('Referencia propuesta · sin confirmar'),
+                    _detailRow('Clínica', c.referenciaDestino!['sucursal_nombre'] as String?),
+                    _detailRow('Especialidad', c.referenciaDestino!['especialidad_nombre'] as String?),
+                    _detailRow('Médico receptor', c.referenciaDestino!['medico_email'] as String?),
+                    _detailRow('Fecha propuesta', c.referenciaDestino!['fecha_propuesta'] as String?),
+                    _detailRow('Hora propuesta', c.referenciaDestino!['hora_propuesta'] as String? ?? 'Sin proponer'),
+                    _detailRow('Motivo de referencia', c.referenciaDestino!['motivo'] as String?),
+                    _detailRow('Disponibilidad', 'Sin confirmar. No reserva cita ni transfiere la atención.'),
                   ],
 
                   // Botón si requiere seguimiento y aún no se agendó

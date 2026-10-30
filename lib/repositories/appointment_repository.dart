@@ -20,6 +20,21 @@ class AppointmentRepository {
   AppointmentRepository({SupabaseService? supabaseService})
       : _supabaseService = supabaseService ?? SupabaseService();
 
+  Future<Map<String, dynamic>> getReferralDirectory() =>
+      _supabaseService.getReferralDirectory();
+
+  Future<Map<String, dynamic>> getReceiverOccupation({
+    required String clinicId,
+    required String specialtyId,
+    required String doctorId,
+    required String date,
+  }) => _supabaseService.getReceiverOccupation(
+    clinicId: clinicId,
+    specialtyId: specialtyId,
+    doctorId: doctorId,
+    date: date,
+  );
+
   Future<List<Appointment>> getAppointments() async {
     debugPrint('[STOCKMIND] [APPOINTMENT_REPOSITORY] Repository.getAppointments()');
     return await _supabaseService.getAppointments();

@@ -2,7 +2,12 @@
 
 Implementación local: Flutter + funciones PostgreSQL transaccionales + RLS. No se ejecutaron cambios sobre Supabase remoto ni se asignó `test@mail.com` a una empresa. No se duplicaron Sanatorio Hutatlan ni Hospital rusbel. No se incorporaron cobros ni dependencias Flutter.
 
-## Revisión y despliegue
+## Revisión y despliegue (referencia histórica)
+
+El backend actual utiliza las tablas existentes y SQL manual. Las migraciones
+mencionadas en esta sección describen una implementación anterior: no ejecutarlas
+para instalar la fase 3. La configuración vigente fue confirmada mediante las
+definiciones SQL proporcionadas por el usuario.
 
 Se revisaron `db.md`, el esquema facilitado, los servicios/pantallas/proveedores y `20261011_inventory_flow.sql`, incluyendo triggers, funciones y políticas. La autenticación dependía de `profiles`, había accesos de desarrollo, los servicios clínicos no enviaban contexto y el inventario autorizaba mediante roles globales de `app_metadata`. La auditoría clínica se escribía desde Flutter. El esquema facilitado no contiene las definiciones de las políticas/triggers del proyecto remoto y presenta FKs compuestas como referencias separadas y un DEFAULT empresarial que PostgreSQL no admite literalmente. No se asumió que ese texto fuera ejecutable.
 
@@ -69,22 +74,216 @@ comprueba el despliegue remoto ni sustituye una prueba manual en la APK.
 | --- | --- | --- |
 | 1. Administración única | Implementada | Un único panel y formularios compartidos para clínicas, bodegas y personal. |
 | 2. Dueño que también atiende | Implementada | Administración y atención médica con la misma cuenta y permisos separados. |
-| 3. Formularios configurables | Pendiente | Ajustar los campos JSONB y ampliar plantillas sin alterar consultas históricas. |
-| 4. Referencias con agenda | Pendiente | Comprobar la disponibilidad del médico receptor antes de coordinar la atención. |
+| 3. Formularios configurables | En curso | Implementación local y SQL probados; pendiente ejecutar SQL manual y validar el circuito remoto. |
+| 4. Referencias con agenda | En curso | Consulta de ocupación y referencia sin confirmar implementadas localmente; SQL y validación remota pendientes. |
 | 5. Buzón de traspasos | Pendiente | Solicitar y aceptar el traspaso con disponibilidad y contexto de la consulta previa. |
 
 La redirección de autenticación de la APK permanece diferida por decisión del
-usuario. El siguiente bloque de implementación es la fase 3.
+usuario. La fase 2 está aprobada; el bloque actual autorizado es la fase 4.
+
+### Avance de fase 3 (2026-10-29)
+
+El panel administrativo abre **Formularios por especialidad**, reutilizando el
+selector de clínica del registro de personal. Dentro se seleccionan especialidad
+y plantilla mediante dropdown. El editor permite agregar, editar, quitar,
+ordenar y marcar campos obligatorios, con vista previa del renderizador existente.
+Cambiar de plantilla o salir pide descartar explícitamente los cambios pendientes;
+los errores de publicación conservan el borrador. Los accesos de desarrollo no
+hacen solicitudes de configuración.
+
+Las definiciones instaladas facilitadas por el usuario confirman que
+`sucursales.plantillas_consulta` contiene un mapa especialidad → UUID, y que el
+catálogo y las definiciones generales se construían dentro de las RPC. La API no
+expone las tablas de las migraciones antiguas; la implementación actual usa las
+funciones proporcionadas, sin depender de ellas.
+
+SQL entregado directamente en la conversación, pendiente de ejecución manual:
+
+- Añade **solo una columna JSONB** `sucursales.formularios_versiones`, sin tablas
+  nuevas. El mapa `plantillas_consulta` mantiene su formato y sus asignaciones.
+- Cada publicación añade un UUID inmutable con definición, versión, especialidad,
+  plantilla de partida, actor y fecha. Cambia el puntero vigente de esa
+  especialidad únicamente en esa clínica. La ampliación por hospital descrita
+  abajo comparte la biblioteca de versiones entre sus clínicas; cada clínica
+  conserva su selección vigente. No se modifica el catálogo global de especialidades.
+- El catálogo conserva general, ginecología y emergencia y añade bases
+  **provisionales** de pediatría, medicina interna y traumatología. La especialidad
+  correspondiente debe existir en el catálogo; no se crean especialidades.
+- La ampliación por hospital autoriza a administradores y médicos según su
+  especialidad; el médico consulta y gestiona exclusivamente sus especialidades
+  autorizadas. Las funciones auxiliares
+  no se exponen a los roles de la API; un trigger bloquea la escritura directa de
+  la configuración por `authenticated`/`anon`. Se conservan las políticas RLS y
+  los controles de identidad clínica instalados.
+- La publicación bloquea la fila de la clínica y comprueba el UUID vigente que
+  leyó el editor. Una publicación concurrente obliga a recargar. El guardado
+  clínico bloquea la misma fila, comprueba UUID y versión y toma el snapshot del
+  servidor. Una cita incompatible revierte toda la operación, como antes.
+- Las ediciones validan las respuestas contra el snapshot histórico. UUID,
+  versión, snapshot y especialidad no pueden cambiar en una consulta existente.
+  El SQL no actualiza filas históricas. El registro clínico y los snapshots se
+  mantienen en las columnas existentes de `consultas`.
+
+Cambios adicionales de Flutter: el médico siempre usa `plantilla_clinica`, envía
+UUID y versión al guardar y bloquea el guardado si el formulario no pudo cargarse.
+Puede reintentar la carga. Una plantilla vacía no restaura campos ginecológicos
+eliminados. Las consultas antiguas sin snapshot no cargan la plantilla vigente y
+conservan sus datos adicionales. Las tarjetas del historial usan las etiquetas y
+el orden del snapshot guardado. Los campos booleanos distinguen una respuesta
+pendiente de una respuesta «No». El registro de personal conserva por defecto la
+plantilla publicada de cada especialidad.
+
+Validación local:
+
+- 45 pruebas Flutter aprobadas entre editor, pantalla administrativa, consultas
+  nuevas/históricas, visualización del historial, carga fallida, perfiles, registro
+  de personal y accesos de desarrollo.
+  Los avisos de hit-test de una prueba de desarrollo existente no causaron fallos.
+- `flutter analyze --no-pub --no-fatal-infos`: sin errores ni advertencias;
+  conserva avisos informativos del proyecto.
+- `python3 database/tests/run_form_template_tests.py /ruta/al/sql-entregado.sql`
+  contra PostgreSQL temporal en `/tmp:55443`, usuario `stockmind`. Reproduce las
+  funciones de membresía suministradas y las columnas JSONB ya instaladas; usa
+  una autorización de pacientes simplificada y políticas de prueba para aislar
+  el cambio. Verifica seis bases, publicación administrativa, aislamiento,
+  definiciones inválidas, tipos y obligatoriedad de respuestas, snapshots
+  históricos, rollback de cita, concurrencia y reinstalación conservando datos.
+  No prueba las políticas remotas ni sustituye las pruebas integrales de perfiles.
+- No se ejecutó SQL remoto ni se crearon tablas o archivos de migración de
+  producción. El SQL de prueba queda fuera del repositorio; el script de pruebas
+  recibe su ruta como argumento.
+
+Limitaciones y pendientes para cerrar la fase: ejecutar el SQL manual y desplegar
+el cliente conjuntamente, comprobar en Supabase/APK una publicación administrativa,
+una consulta nueva con esa versión y una consulta histórica con su formulario y
+datos anteriores; comprobar también rechazo a una cuenta de otra empresa. La
+fase sigue **en curso** hasta esa validación. Las plantillas provisionales deben
+ser revisadas por el equipo antes de usarlas. La fase 4 está autorizada y en curso; la
+autenticación móvil permanece diferida.
+
+### Gestión de versiones por hospital y especialidad
+
+El SQL complementario se entrega en la conversación para ejecutarse después del
+SQL anterior de fase 3. Reutiliza `formularios_versiones` y `plantillas_consulta`;
+no añade columnas ni tablas. No se aplicó SQL remoto.
+
+- Las bases globales v1 se conservan y no se renombran. `sm_base_especialidad`
+  selecciona la base correspondiente a la especialidad del catálogo existente.
+- Las versiones v2+ forman una biblioteca del hospital (`empresa_id`), reuniendo
+  las versiones ya guardadas en sus sucursales. Una sede inactiva no hace perder
+  sus versiones. La numeración de revisiones es por hospital y especialidad.
+- El administrador gestiona todas las especialidades del hospital. Un médico
+  necesita membresía activa de médico en la clínica y la especialidad asignada;
+  secretaría, inventario, médicos de otra especialidad/hospital y membresías
+  suspendidas no pueden gestionarlas. El catálogo no devuelve archivos completos
+  de otras especialidades en el objeto de sucursal.
+- `catalogo_formularios` filtra especialidades y versiones en servidor. La pantalla
+  filtra también por la especialidad seleccionada. El acceso del médico está en
+  **Formularios de mis especialidades** dentro del módulo clínico y se oculta en
+  desarrollo. El panel administrativo conserva su acceso existente.
+- **Renombrar versión del hospital** cambia únicamente el nombre y registra actor
+  y fecha; conserva UUID, número y definición. Solo está disponible para v2+ y
+  comprueba el nombre anterior para rechazar sobrescrituras concurrentes.
+  El cambio se refleja en todas las copias de esa versión dentro del hospital.
+- Editar campos publica la siguiente revisión; conserva las versiones anteriores
+  y sus snapshots clínicos. **Usar esta versión en la clínica** permite activar
+  una revisión existente de la biblioteca sin generar otra. No se permite activar
+  un borrador con campos modificados sin publicarlo primero.
+- Publicar, activar y renombrar bloquean la fila de la empresa para coordinar
+  operaciones entre clínicas. La activación conserva una copia de la definición
+  en la clínica para reutilizar el guardado clínico y la validación de snapshots
+  ya instalados. Las consultas históricas no cambian.
+
+Verificación adicional: 47 pruebas Flutter aprobadas (40 se repitieron tras
+añadir el acceso en el módulo clínico); análisis sin errores ni advertencias, con
+212 avisos informativos existentes. Pruebas SQL locales de filtros y rechazo por especialidad,
+cruces de hospital, renombrado válido/inválido y concurrente, protección de bases,
+activación compartida, numeración entre sedes, preservación histórica y
+reinstalación. Ejecutar con:
+`python3 database/tests/run_form_template_tests.py SQL_FASE3 SQL_HOSPITAL`.
+El fixture sigue siendo local y no prueba las políticas remotas. Se mantienen
+pendientes la ejecución manual del SQL y la validación en Supabase/APK para
+cerrar la fase 3.
+
+### Fase 4 — Referencias con consulta de agenda (2026-10-30)
+
+El esquema real facilitado por el usuario contiene fecha y hora de inicio en
+`citas`, sin duración, jornada, turnos ni tablas de red autorizada. La columna
+`sucursales.departamento` corresponde a la dirección geográfica y no se presenta
+como un departamento clínico. La selección receptora utiliza clínica/área y
+especialidad dentro de la empresa actual; no se habilitan referencias externas.
+
+Cambios:
+
+- Al elegir **Derivación** en una atención nueva, se seleccionan clínica,
+  especialidad y médico receptor. La lista de receptores incluye otras
+  especialidades del hospital, independientemente de las especialidades que
+  puede gestionar el médico en los formularios de fase 3.
+- Se reutilizan `AppointmentRepository`, `SupabaseService`, `citas`, las membresías
+  de sede y `especialidades`. `directorio_referencias` y `ocupacion_receptor`
+  añaden consultas con permisos mínimos: el doctor de origen no puede usar la
+  agenda administrativa existente, que incluye datos de pacientes y requiere
+  otros roles. La nueva respuesta solo contiene horas de inicio y estados.
+- La ocupación del receptor contempla sus citas activas del día en todas las
+  clínicas del hospital, sin incluir otras empresas. Citas canceladas o atendidas
+  no se consideran activas. No se devuelven identidades, motivos ni expedientes
+  de otros pacientes. Una lectura fallida bloquea el guardado; no se interpreta
+  como una agenda vacía. Cambiar receptor/fecha invalida la lectura y se ignoran
+  respuestas tardías de una selección anterior.
+- Siempre se muestra **Disponibilidad sin confirmar**, incluso con cero citas.
+  No se generan horas libres, jornadas ni duraciones. Se puede proponer una
+  fecha y una hora opcional; una hora de inicio ya ocupada bloquea la propuesta.
+- SQL manual pendiente: añade únicamente `consultas.referencia_destino` JSONB,
+  sin tablas nuevas. El trigger guarda el receptor validado, nombres del
+  catálogo, motivo, fecha/hora propuesta y marca de lectura del servidor.
+  Fuerza `disponibilidad=sin_confirmar` y `reserva_cita=false`, ignorando etiquetas
+  que pudiera enviar el cliente. La referencia se guarda en la misma operación
+  que la consulta; no crea citas ni cambia la asignación del paciente.
+- La referencia guardada es histórica e inmutable; las consultas anteriores sin
+  referencia permanecen sin ella. El editor conserva la referencia original y
+  la tarjeta clínica muestra su destino, motivo y condición sin confirmar.
+- Un trigger de `citas` valida coincidencias de inicio en inserts,
+  reprogramaciones y reactivaciones, cubriendo tanto el médico como secretaría.
+  Usa bloqueo transaccional por empresa/médico/día y compara todas las clínicas
+  del hospital. Las referencias vuelven a leer la ocupación en servidor al
+  guardarse usando el mismo bloqueo. No se eliminan duplicados históricos y los
+  cambios de estado de citas activas existentes siguen permitidos.
+- En desarrollo no se consulta el directorio remoto ni se simula una referencia
+  persistida. Se conservaron los cambios de las fases anteriores y no se tocó
+  la autenticación móvil diferida.
+
+Limitaciones explícitas: sin duración no se puede comprobar el solapamiento de
+intervalos distintos ni afirmar cuándo termina una cita; sin jornada no se puede
+confirmar que un médico trabaja en una fecha/hora. Tampoco se comprueba la agenda
+en otras empresas. El bloqueo por inicio no representa una disponibilidad
+completa y una propuesta no bloquea una hora para futuras citas. No se incorpora
+buzón, aceptación, cambio de responsable ni transferencia de contexto: fase 5.
+
+Validación local: 45 pruebas Flutter aprobadas de selección receptora, agenda vacía, errores,
+respuestas tardías, propuesta ocupada, serialización/historial y guardado desde
+el formulario, junto con perfiles, personal y desarrollo. El análisis termina sin
+errores ni advertencias y conserva avisos informativos del proyecto. Pruebas PostgreSQL con
+los helpers suministrados y la RPC real de fase 3:
+`python3 database/tests/run_referral_tests.py SQL_FASE4 SQL_FASE3`.
+Comprueban permisos, aislamiento, datos mínimos de agenda, guardado transaccional,
+referencia inmutable, reservas concurrentes entre clínicas, reprogramación,
+reactivación y rechazo de una hora ocupada entre lectura y guardado. Usan una
+base temporal y políticas RLS de fixture, sin conexión al proyecto remoto.
+
+Estado: **en curso**. Pendiente ejecutar el SQL manual completo como propietario,
+desplegar el cliente actualizado y comprobar en Supabase/APK una referencia
+nueva, un receptor revocado, la preservación de consultas históricas y una
+colisión de reservas desde dos sesiones. La fase 5 sigue pendiente.
 
 - Registrarse con correo/contraseña, confirmar e iniciar sesión. La sesión se restaura por Supabase; ya no depende de `profiles`. Sin membresías: “Registrar mi empresa” e invitaciones del correo confirmado. Varias membresías: elegir empresa y una sede autorizada. Cambiar contexto invalida los proveedores dependientes y los comandos pendientes de inventario. Cerrar sesión elimina el contexto y vuelve a Auth.
 - Registrar empresa solicita tipo, nombre y primera sucursal (código, dirección, departamento y municipio). La BD conserva el consecutivo existente para `empresa.codigo`; el cliente no lo genera. Empresa, sede y membresías del fundador se crean en una transacción con `auth.uid()`. Seleccionar tipo no verifica legalmente la institución. Una membresía no representa una suscripción comercial.
-- El administrador crea sedes y habilita especialidades del catálogo existente por sede. No se añadió editor dinámico ni escritura pública al catálogo global. Restaurantes no pueden habilitar especialidades ni roles clínicos y no muestran el módulo clínico.
+- El administrador crea sedes y habilita especialidades del catálogo existente por sede. La fase 3 añade edición de formularios por clínica sin escritura pública al catálogo global. Restaurantes no pueden habilitar especialidades ni roles clínicos y no muestran el módulo clínico.
 - Invitar por correo: seleccionar rol empresarial y, para cada sede, rol y especialidades (varias por médico). Cancelar una sede la omite. Caduca a los siete días; puede revocarse. El destinatario inicia sesión o registra una cuenta, confirma el mismo correo y acepta desde “Mi organización”. La BD bloquea la invitación durante la aceptación y comprueba correo, plazo, uso, empresa/sedes activas y la administración vigente del invitante. Las asignaciones proceden exclusivamente de la invitación almacenada. No hay creación administrativa de usuarios en Flutter; los invitados se registran mediante Auth.
 - Médico: abre sus pacientes, agenda y formularios existentes. Se cargan solo especialidades habilitadas para ese médico y sede, conservando las secciones general/ginecología/emergencia existentes. Registrar paciente lo asigna explícitamente al médico actual; no crea una copia por cada médico. `creado_por` identifica al registrador; `paciente_medicos` identifica a quienes atienden.
 - Secretaría: “Registro administrativo y agenda” permite seleccionar un médico, registrar paciente, agendar con sus especialidades y cancelar citas pendientes. No abre consultas ni expedientes clínicos generales. El administrador usa el directorio administrativo para asignar/revocar médicos; administrar no le permite consultar el historial clínico ni operar inventario. Para esos módulos necesita la membresía correspondiente.
 - Compartir atención exige que el administrador asigne al segundo médico en la sede. Crear una consulta exige paciente, médico, sede y especialidad coherentes. Si proviene de una cita, consulta y cierre de cita son una sola transacción. Las consultas no se borran: las ediciones mantienen snapshots anteriores en auditoría inmutable.
 
-## Preparación de hospitales
+## Preparación de hospitales (referencia histórica)
 
 Aplicar `database/migrations/20261017_hospital_preparation.sql` después de la migración de organización y desplegar las funciones `provision-staff` y `change-temporary-password`, ambas con verificación JWT. Las funciones requieren `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY`; la clave privilegiada permanece exclusivamente como secreto del servidor.
 

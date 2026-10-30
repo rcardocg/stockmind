@@ -323,6 +323,41 @@ class SupabaseService {
   // ─────────────────────────────────────────
   // CITAS
   // ─────────────────────────────────────────
+  Future<Map<String, dynamic>> getReferralDirectory() async {
+    final ctx = OrganizationRepository.context;
+    return Map<String, dynamic>.from(
+      await _client.rpc(
+        'directorio_referencias',
+        params: {
+          'p_empresa_id': ctx.empresaId,
+          'p_sucursal_origen_id': ctx.sucursalId,
+        },
+      ) as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> getReceiverOccupation({
+    required String clinicId,
+    required String specialtyId,
+    required String doctorId,
+    required String date,
+  }) async {
+    final ctx = OrganizationRepository.context;
+    return Map<String, dynamic>.from(
+      await _client.rpc(
+        'ocupacion_receptor',
+        params: {
+          'p_empresa_id': ctx.empresaId,
+          'p_sucursal_origen_id': ctx.sucursalId,
+          'p_sucursal_destino_id': clinicId,
+          'p_especialidad_id': specialtyId,
+          'p_medico_id': doctorId,
+          'p_fecha': date,
+        },
+      ) as Map,
+    );
+  }
+
   Future<List<Appointment>> getAppointments() async {
     AppLogger.log('SUPABASE_SERVICE.getAppointments() → tabla citas');
     final rows = await _client

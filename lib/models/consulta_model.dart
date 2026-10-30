@@ -41,6 +41,7 @@ class Consulta {
 
   // Datos específicos de especialidad (Ginecología / Obstetricia en JSONB)
   final Map<String, dynamic>? datosAdicionales;
+  final Map<String, dynamic>? referenciaDestino;
   final String? plantillaId;
   final int? plantillaVersion;
   final Map<String, dynamic>? plantillaSnapshot;
@@ -76,6 +77,7 @@ class Consulta {
     this.tratamiento,
     this.observaciones,
     this.datosAdicionales,
+    this.referenciaDestino,
     this.plantillaId,
     this.plantillaVersion,
     this.plantillaSnapshot,
@@ -157,6 +159,9 @@ class Consulta {
       datosAdicionales: json['datos_adicionales'] is Map<String, dynamic>
           ? (json['datos_adicionales'] as Map<String, dynamic>)
           : null,
+      referenciaDestino: json['referencia_destino'] is Map
+          ? Map<String, dynamic>.from(json['referencia_destino'] as Map)
+          : null,
       plantillaId: json['plantilla_id'] as String?,
       plantillaVersion: json['plantilla_version'] as int?,
       plantillaSnapshot: json['plantilla_snapshot'] is Map<String, dynamic>
@@ -201,6 +206,7 @@ class Consulta {
       'tratamiento': tratamiento,
       'observaciones': observaciones,
       'datos_adicionales': datosAdicionales,
+      if (referenciaDestino != null) 'referencia_destino': referenciaDestino,
       'plantilla_id': plantillaId,
       'plantilla_version': plantillaVersion,
       'requiere_seguimiento': requiereSeguimiento,
@@ -234,6 +240,7 @@ class Consulta {
     String? tratamiento,
     String? observaciones,
     Map<String, dynamic>? datosAdicionales,
+    Map<String, dynamic>? referenciaDestino,
     String? plantillaId,
     int? plantillaVersion,
     Map<String, dynamic>? plantillaSnapshot,
@@ -266,6 +273,7 @@ class Consulta {
       tratamiento: tratamiento ?? this.tratamiento,
       observaciones: observaciones ?? this.observaciones,
       datosAdicionales: datosAdicionales ?? this.datosAdicionales,
+      referenciaDestino: referenciaDestino ?? this.referenciaDestino,
       plantillaId: plantillaId ?? this.plantillaId,
       plantillaVersion: plantillaVersion ?? this.plantillaVersion,
       plantillaSnapshot: plantillaSnapshot ?? this.plantillaSnapshot,

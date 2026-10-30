@@ -281,17 +281,20 @@ class DynamicSpecialtySection extends StatelessWidget {
       );
     }
     if (type == 'boolean') {
-      return FormField<bool>(
-        initialValue: values[key] == true,
-        builder: (state) => SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(label),
-          value: state.value ?? false,
-          onChanged: (value) {
-            state.didChange(value);
-            onChanged(key, value);
-          },
+      return DropdownButtonFormField<bool>(
+        initialValue: values[key] as bool?,
+        decoration: InputDecoration(
+          labelText: required ? '$label *' : label,
+          border: const OutlineInputBorder(),
         ),
+        items: const [
+          DropdownMenuItem(value: true, child: Text('Sí')),
+          DropdownMenuItem(value: false, child: Text('No')),
+        ],
+        onChanged: (value) => onChanged(key, value),
+        validator: required
+            ? (value) => value == null ? 'Requerido' : null
+            : null,
       );
     }
     return TextFormField(

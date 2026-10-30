@@ -15,11 +15,15 @@ void main() {
   final registrations = <Map<String, dynamic>>[];
   final clinics = <Map<String, dynamic>>[];
   final catalogRequests = <Map<String, dynamic>>[];
+  final configurations = <Map<String, dynamic>>[];
+  var configuredTemplate = false;
 
   setUp(() async {
     registrations.clear();
     clinics.clear();
     catalogRequests.clear();
+    configurations.clear();
+    configuredTemplate = false;
     await Supabase.initialize(
       url: 'https://staff.test',
       publishableKey: 'public-test',
@@ -71,11 +75,20 @@ void main() {
                 'id': 'branch',
                 'nombre': 'Central',
                 'preparada': false,
+                if (configuredTemplate)
+                  'plantillas_consulta': {'specialty': 'custom'},
               },
               'especialidades': [
                 {'id': 'specialty', 'nombre': 'Medicina general'},
               ],
               'plantillas': [
+                if (configuredTemplate)
+                  {
+                    'id': 'custom',
+                    'codigo': 'personalizada',
+                    'nombre': 'Personalizada',
+                    'version': 2,
+                  },
                 {
                   'id': 'template',
                   'codigo': 'general',
@@ -88,6 +101,9 @@ void main() {
             clinics.add(jsonDecode(request.body) as Map<String, dynamic>);
             result = {'id': 'branch'};
           case 'configurar_especialidad_sede':
+            configurations.add(
+              jsonDecode(request.body) as Map<String, dynamic>,
+            );
             result = {};
           case 'provision-staff':
             registrations.add(jsonDecode(request.body) as Map<String, dynamic>);
@@ -221,6 +237,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Registro de personal completado.'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'registering personnel keeps the published clinic template selected',
+    (tester) async {
+      configuredTemplate = true;
+      await open(tester);
+      await fill(tester, 'Correo', 'doctor@example.com');
+      await fill(tester, 'Contraseña temporal', 'password123');
+      await tap(tester, 'Continuar');
+      await tap(tester, 'Medicina general');
+      await tap(tester, 'Continuar');
+      expect(find.text('Personalizada · v2'), findsOneWidget);
+      await tap(tester, 'Continuar');
+      await waitForRegistration(tester);
+      expect(configurations.single['p_plantilla_id'], 'custom');
+      await tap(tester, 'No, terminar clínica');
+      await tester.pumpAndSettle();
     },
   );
 

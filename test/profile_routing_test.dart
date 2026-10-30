@@ -248,6 +248,10 @@ void main() {
         case 'medico':
           expect(find.byType(ClinicHomeScreen), findsOneWidget);
           expect(find.text('Hospital real · Clínica Central'), findsOneWidget);
+          expect(
+            find.text('Formularios de mis especialidades'),
+            findsOneWidget,
+          );
           final patients = calls.lastWhere(
             (uri) => uri.path.endsWith('/pacientes'),
           );

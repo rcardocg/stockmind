@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../repositories/organization_repository.dart';
 import '../../widgets/organization_form_dialog.dart';
+import 'organization_forms_screen.dart';
 
 class OrganizationManagementSection extends StatefulWidget {
   const OrganizationManagementSection({
@@ -100,13 +101,33 @@ class _OrganizationManagementSectionState
     List<String> selectedIds,
     List<Map<String, dynamic>> specialties,
     List<Map<String, dynamic>> templates,
+    Map<String, dynamic> currentTemplates,
   ) async {
     String defaultTemplate(Map<String, dynamic> specialty) {
+      final current = currentTemplates[specialty['id']];
+      if (templates.any(
+        (template) =>
+            template['id'] == current &&
+            (!specialty.containsKey('plantilla_base_id') ||
+                template['especialidad_id'] == specialty['id'] ||
+                template['id'] == specialty['plantilla_base_id']),
+      )) {
+        return current as String;
+      }
+      if (specialty['plantilla_base_id'] is String) {
+        return specialty['plantilla_base_id'] as String;
+      }
       final name = (specialty['nombre'] as String).toLowerCase();
       final code = name.contains('gine') || name.contains('obst')
           ? 'ginecologia'
           : specialty['es_emergencia'] == true || name.contains('emerg')
           ? 'emergencia'
+          : name.contains('pediatr')
+          ? 'pediatria'
+          : name.contains('interna')
+          ? 'medicina_interna'
+          : name.contains('trauma')
+          ? 'traumatologia'
           : 'general';
       return templates.firstWhere(
         (template) => template['codigo'] == code,
@@ -141,6 +162,14 @@ class _OrganizationManagementSectionState
                       border: const OutlineInputBorder(),
                     ),
                     items: templates
+                        .where((t) {
+                          final specialty = specialties.firstWhere(
+                            (s) => s['id'] == id,
+                          );
+                          return !specialty.containsKey('plantilla_base_id') ||
+                              t['especialidad_id'] == id ||
+                              t['id'] == specialty['plantilla_base_id'];
+                        })
                         .map(
                           (template) => DropdownMenuItem<String>(
                             value: template['id'],
@@ -234,6 +263,63 @@ class _OrganizationManagementSectionState
     }
   }
 
+  Future<String?> _selectClinic() async {
+    final snapshot = await repo.loadOrganization();
+    final branches = snapshot != null
+        ? List<Map<String, dynamic>>.from(snapshot['sucursales'] as List)
+        : await repo.rows('sucursales', empresaId: widget.empresaId);
+    if (!mounted) return null;
+    final clinics = {
+      for (final branch in branches)
+        if (branch['empresa_id'] == widget.empresaId &&
+            branch['is_active'] == true &&
+            branch['tipo_sede'] != 'bodega')
+          branch['id'] as String: '${branch['nombre']} · ${branch['codigo']}',
+    };
+    if (clinics.isEmpty) {
+      setState(() => message = 'Registra una clínica para continuar.');
+      return null;
+    }
+    final selectedClinic = await _fields(
+      'Seleccionar clínica',
+      ['Clínica'],
+      choices: {'Clínica': clinics},
+      initial: {
+        'Clínica': clinics.containsKey(widget.sucursalId)
+            ? widget.sucursalId!
+            : clinics.keys.first,
+      },
+    );
+    if (selectedClinic == null || !mounted) return null;
+    return selectedClinic['Clínica'];
+  }
+
+  Future<void> _editForms() async {
+    if (busy || !widget.enabled || !widget.clinicEnabled) return;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      final clinicId = await _selectClinic();
+      if (clinicId == null || !mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => OrganizationFormsScreen(
+            empresaId: widget.empresaId,
+            sucursalId: clinicId,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => message = OrganizationRepository.describeError(error));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _registerStaff({bool registerSelf = false}) async {
     if (busy || !widget.enabled) return;
     if (registerSelf && (!widget.clinical || !widget.clinicEnabled)) return;
@@ -242,36 +328,8 @@ class _OrganizationManagementSectionState
       message = '';
     });
     try {
-      final snapshot = await repo.loadOrganization();
-      final branches = snapshot != null
-          ? List<Map<String, dynamic>>.from(snapshot['sucursales'] as List)
-          : await repo.rows('sucursales', empresaId: widget.empresaId);
-      if (!mounted) return;
-      final clinics = {
-        for (final branch in branches)
-          if (branch['empresa_id'] == widget.empresaId &&
-              branch['is_active'] == true &&
-              branch['tipo_sede'] != 'bodega')
-            branch['id'] as String: '${branch['nombre']} · ${branch['codigo']}',
-      };
-      if (clinics.isEmpty) {
-        setState(
-          () => message = 'Registra una clínica antes de agregar personal.',
-        );
-        return;
-      }
-      final selectedClinic = await _fields(
-        'Seleccionar clínica',
-        ['Clínica'],
-        choices: {'Clínica': clinics},
-        initial: {
-          'Clínica': clinics.containsKey(widget.sucursalId)
-              ? widget.sucursalId!
-              : clinics.keys.first,
-        },
-      );
-      if (selectedClinic == null || !mounted) return;
-      final clinicId = selectedClinic['Clínica']!;
+      final clinicId = await _selectClinic();
+      if (clinicId == null || !mounted) return;
       final catalog = Map<String, dynamic>.from(
         await repo.client.rpc(
           'catalogo_preparacion',
@@ -320,6 +378,9 @@ class _OrganizationManagementSectionState
             specialtyIds,
             specialties,
             templates,
+            Map<String, dynamic>.from(
+              catalog['sucursal']?['plantillas_consulta'] as Map? ?? {},
+            ),
           );
           if (pickedTemplates == null || !mounted) break;
           templateIds = pickedTemplates;
@@ -452,6 +513,20 @@ class _OrganizationManagementSectionState
             onTap: busy || !widget.enabled || !widget.clinicEnabled
                 ? null
                 : () => _registerStaff(registerSelf: true),
+          ),
+        ),
+      if (widget.clinical)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.edit_document),
+            title: const Text('Formularios por especialidad'),
+            subtitle: const Text(
+              'Editar campos y publicar nuevas versiones por clínica',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: busy || !widget.enabled || !widget.clinicEnabled
+                ? null
+                : _editForms,
           ),
         ),
       Card(
