@@ -574,6 +574,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Configuración conserva el selector en el árbol accesible', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(const ProviderScope(child: StockMindApp()));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.byType(LoginScreen)))
+        .pushNamed(RouteNames.settings);
+    await tester.pumpAndSettle();
+    var tree = '';
+    tester.binding.rootPipelineOwner.visitChildren((owner) {
+      tree += owner.semanticsOwner?.rootSemanticsNode?.toStringDeep() ?? '';
+    });
+    for (final label in ['Claro', 'Oscuro', 'Sistema', 'Apariencia']) {
+      expect(tree, contains(label));
+    }
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'Login y registro recuperan marca y control de contraseña en móvil',
     (tester) async {
@@ -592,7 +612,9 @@ void main() {
               w is Container &&
               w.decoration is BoxDecoration &&
               (w.decoration as BoxDecoration).gradient ==
-                  AppTheme.authBackgroundGradient,
+                  AppTheme.authGradient(
+                    tester.element(find.byType(LoginScreen)),
+                  ),
         ),
         findsOneWidget,
       );
@@ -636,7 +658,13 @@ void main() {
           await tester.enterText(find.byType(TextField).first, 'test@mail.com');
           await tester.enterText(find.byType(TextField).last, 'local-password');
           await tapVisible(tester, find.text('Iniciar sesión'));
-          expect(find.text('Mi organización'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text('Mi organización'),
+            ),
+            findsOneWidget,
+          );
           await selectCompany(tester, 'A · Hospital de prueba');
           await selectBranch(tester, 'Sede central');
           expect(OrganizationRepository.current?.sucursalId, branchA);
@@ -673,7 +701,13 @@ void main() {
               : find.byType(ClinicHomeScreen);
           Navigator.of(tester.element(moduleFinder)).pop();
           await tester.pumpAndSettle();
-          expect(find.text('Mi organización'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text('Mi organización'),
+            ),
+            findsOneWidget,
+          );
           await selectBranch(tester, 'Sede norte');
           expect(OrganizationRepository.current?.sucursalId, branchB);
           Navigator.of(tester.element(moduleFinder)).pop();

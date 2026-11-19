@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+
 import '../config/theme.dart';
 import '../models/consulta_model.dart';
 import '../models/especialidad_tipo.dart';
@@ -52,11 +53,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
 
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
-  Widget _badge({
-    required String label,
-    required Color color,
-    IconData? icon,
-  }) {
+  Widget _badge({required String label, required Color color, IconData? icon}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -89,16 +86,19 @@ class _ConsultaCardState extends State<ConsultaCard> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       margin: const EdgeInsets.only(right: 6, bottom: 6),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceSecondary,
+        color: AppTheme.colors(context).surfaceSecondary,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderSubtle),
+        border: Border.all(color: AppTheme.colors(context).borderSubtle),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: AppTheme.primary),
+          Icon(icon, size: 13, color: AppTheme.colors(context).primary),
           const SizedBox(width: 4),
-          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+          ),
         ],
       ),
     );
@@ -109,11 +109,11 @@ class _ConsultaCardState extends State<ConsultaCard> {
       padding: const EdgeInsets.only(top: 10, bottom: 4),
       child: Text(
         title.toUpperCase(),
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.bold,
           letterSpacing: 0.6,
-          color: AppTheme.textSecondary,
+          color: AppTheme.colors(context).textSecondary,
         ),
       ),
     );
@@ -131,13 +131,19 @@ class _ConsultaCardState extends State<ConsultaCard> {
             width: 130,
             child: Text(
               label,
-              style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.colors(context).textSecondary,
+              ),
             ),
           ),
           Expanded(
             child: Text(
               v,
-              style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
+              style: TextStyle(
+                fontSize: 13,
+                color: AppTheme.colors(context).textPrimary,
+              ),
             ),
           ),
         ],
@@ -153,9 +159,12 @@ class _ConsultaCardState extends State<ConsultaCard> {
     // Slot por especialidad vía enum (inferido de datos_adicionales para
     // compatibilidad con consultas ya guardadas).
     final tipoDatos = tipoDeDatosAdicionales(c.datosAdicionales);
-    final gpaFormat = [c.g, c.p, c.a, c.c]
-        .where((v) => v != null && v.isNotEmpty)
-        .join('/');
+    final gpaFormat = [
+      c.g,
+      c.p,
+      c.a,
+      c.c,
+    ].where((v) => v != null && v.isNotEmpty).join('/');
     final snapshotFields = (c.plantillaSnapshot?['fields'] as List? ?? [])
         .whereType<Map>()
         .toList();
@@ -166,10 +175,16 @@ class _ConsultaCardState extends State<ConsultaCard> {
     // Claves no-gine para reuso futuro (otras especialidades): se listan
     // genéricamente sin asumir ginecología.
     const gineKeys = {
-      'g', 'p', 'a', 'c', 'fpp', 'ur', 'altura_uterina', 'frecuencia_fetal'
+      'g',
+      'p',
+      'a',
+      'c',
+      'fpp',
+      'ur',
+      'altura_uterina',
+      'frecuencia_fetal',
     };
-    final extrasGenericos = (c.datosAdicionales ?? {})
-        .entries
+    final extrasGenericos = (c.datosAdicionales ?? {}).entries
         .where(
           (e) => c.plantillaSnapshot != null
               ? !snapshotKeys.contains(e.key)
@@ -179,11 +194,12 @@ class _ConsultaCardState extends State<ConsultaCard> {
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         side: BorderSide(
-          color: isEmergencia ? AppTheme.error.withOpacity(0.5) : AppTheme.borderSubtle,
+          color: isEmergencia
+              ? AppTheme.colors(context).error.withOpacity(0.5)
+              : AppTheme.colors(context).borderSubtle,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -192,31 +208,51 @@ class _ConsultaCardState extends State<ConsultaCard> {
         children: [
           ListTile(
             onTap: _toggleExpand,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 4,
+            ),
             leading: CircleAvatar(
-              backgroundColor: isEmergencia ? AppTheme.errorSoft : AppTheme.primarySoft,
-              foregroundColor: isEmergencia ? AppTheme.error : AppTheme.primary,
-              child: Icon(isEmergencia
-                  ? Icons.emergency_rounded
-                  : Icons.medical_information_rounded),
+              backgroundColor: isEmergencia
+                  ? AppTheme.colors(context).errorSoft
+                  : AppTheme.colors(context).primarySoft,
+              foregroundColor: isEmergencia
+                  ? AppTheme.colors(context).error
+                  : AppTheme.colors(context).primary,
+              child: Icon(
+                isEmergencia
+                    ? Icons.emergency_rounded
+                    : Icons.medical_information_rounded,
+              ),
             ),
             title: Row(
               children: [
                 Expanded(
                   child: Text(
                     'Consulta · ${_fmtDate(c.fechaConsulta)}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                   ),
                 ),
                 if (isEmergencia)
-                  _badge(label: 'Emergencia', color: AppTheme.error, icon: Icons.bolt_rounded)
+                  _badge(
+                    label: 'Emergencia',
+                    color: AppTheme.colors(context).error,
+                    icon: Icons.bolt_rounded,
+                  )
                 else
-                  _badge(label: 'Cita', color: AppTheme.primary, icon: Icons.calendar_today_rounded),
+                  _badge(
+                    label: 'Cita',
+                    color: AppTheme.colors(context).primary,
+                    icon: Icons.calendar_today_rounded,
+                  ),
                 const SizedBox(width: 6),
                 AnimatedRotation(
                   turns: _expanded ? 0.5 : 0,
                   duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.expand_more_rounded, color: AppTheme.textMuted),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    color: AppTheme.colors(context).textMuted,
+                  ),
                 ),
               ],
             ),
@@ -227,7 +263,10 @@ class _ConsultaCardState extends State<ConsultaCard> {
                 if (widget.especialidadNombre != null)
                   Text(
                     'Especialidad: ${widget.especialidadNombre}',
-                    style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.colors(context).textSecondary,
+                    ),
                   ),
                 if (_value(c.diagnostico) != null) ...[
                   const SizedBox(height: 4),
@@ -235,10 +274,11 @@ class _ConsultaCardState extends State<ConsultaCard> {
                     'Dx: ${c.diagnostico}',
                     maxLines: _expanded ? null : 2,
                     overflow: _expanded ? null : TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.colors(context).textPrimary,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 6),
@@ -246,13 +286,18 @@ class _ConsultaCardState extends State<ConsultaCard> {
                 Row(
                   children: [
                     if (c.resultado == 'alta')
-                      _badge(label: 'Alta Médica', color: AppTheme.success, icon: Icons.check_circle_outline)
-                    else if (c.resultado == 'seguimiento' || c.requiereSeguimiento)
+                      _badge(
+                        label: 'Alta Médica',
+                        color: AppTheme.colors(context).success,
+                        icon: Icons.check_circle_outline,
+                      )
+                    else if (c.resultado == 'seguimiento' ||
+                        c.requiereSeguimiento)
                       _badge(
                         label: c.fechaSeguimiento != null
                             ? 'Seguimiento: ${_fmtDate(c.fechaSeguimiento!)}'
                             : 'Requiere Seguimiento',
-                        color: AppTheme.warning,
+                        color: AppTheme.colors(context).warning,
                         icon: Icons.replay_rounded,
                       )
                     else if (c.resultado == 'derivacion')
@@ -260,14 +305,14 @@ class _ConsultaCardState extends State<ConsultaCard> {
                         label: widget.derivadoANombre != null
                             ? 'Derivado a: ${widget.derivadoANombre}'
                             : 'Derivación médica',
-                        color: AppTheme.secondary,
+                        color: AppTheme.colors(context).secondary,
                         icon: Icons.arrow_outward_rounded,
                       ),
                     if (_value(c.ubicacion) != null) ...[
                       const SizedBox(width: 6),
                       _badge(
                         label: c.ubicacion!,
-                        color: AppTheme.brandPurple,
+                        color: AppTheme.colors(context).brandPurple,
                         icon: Icons.meeting_room_outlined,
                       ),
                     ],
@@ -281,16 +326,16 @@ class _ConsultaCardState extends State<ConsultaCard> {
                 if (widget.onEdit != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.edit_outlined, size: 19),
-                    color: AppTheme.primary,
+                    icon: Icon(Icons.edit_outlined, size: 19),
+                    color: AppTheme.colors(context).primary,
                     tooltip: 'Editar consulta',
                     onPressed: widget.onEdit,
                   ),
                 if (widget.onDelete != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.delete_outline_rounded, size: 19),
-                    color: AppTheme.error,
+                    icon: Icon(Icons.delete_outline_rounded, size: 19),
+                    color: AppTheme.colors(context).error,
                     tooltip: 'Eliminar consulta',
                     onPressed: widget.onDelete,
                   ),
@@ -306,12 +351,22 @@ class _ConsultaCardState extends State<ConsultaCard> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Wrap(
                 children: [
-                  if (c.presionArterial != null && c.presionArterial!.isNotEmpty)
-                    _vitalChip(Icons.favorite_border_rounded, 'PA: ${c.presionArterial}'),
+                  if (c.presionArterial != null &&
+                      c.presionArterial!.isNotEmpty)
+                    _vitalChip(
+                      Icons.favorite_border_rounded,
+                      'PA: ${c.presionArterial}',
+                    ),
                   if (c.frecuenciaCardiaca != null)
-                    _vitalChip(Icons.monitor_heart_outlined, 'FC: ${c.frecuenciaCardiaca} lpm'),
+                    _vitalChip(
+                      Icons.monitor_heart_outlined,
+                      'FC: ${c.frecuenciaCardiaca} lpm',
+                    ),
                   if (c.temperatura != null)
-                    _vitalChip(Icons.thermostat_rounded, 'Temp: ${c.temperatura}°C'),
+                    _vitalChip(
+                      Icons.thermostat_rounded,
+                      'Temp: ${c.temperatura}°C',
+                    ),
                   if (c.peso != null)
                     _vitalChip(Icons.scale_rounded, 'Peso: ${c.peso} kg'),
                   if (c.altura != null)
@@ -320,7 +375,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
               ),
             ),
           if (_expanded) ...[
-            const Divider(height: 1),
+            Divider(height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Column(
@@ -329,7 +384,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
                   // Anamnesis / Motivo
                   if (_value(c.quejaPrincipal) != null) ...[
                     _sectionTitle('Motivo / Queja Principal'),
-                    Text(c.quejaPrincipal!, style: const TextStyle(fontSize: 13)),
+                    Text(c.quejaPrincipal!, style: TextStyle(fontSize: 13)),
                   ],
                   if (_value(c.antecedentes) != null ||
                       _value(c.alergias) != null ||
@@ -377,14 +432,36 @@ class _ConsultaCardState extends State<ConsultaCard> {
                   ],
 
                   if (c.referenciaDestino != null) ...[
-                    _sectionTitle('Referencia propuesta · sin confirmar'),
-                    _detailRow('Clínica', c.referenciaDestino!['sucursal_nombre'] as String?),
-                    _detailRow('Especialidad', c.referenciaDestino!['especialidad_nombre'] as String?),
-                    _detailRow('Médico receptor', c.referenciaDestino!['medico_email'] as String?),
-                    _detailRow('Fecha propuesta', c.referenciaDestino!['fecha_propuesta'] as String?),
-                    _detailRow('Hora propuesta', c.referenciaDestino!['hora_propuesta'] as String? ?? 'Sin proponer'),
-                    _detailRow('Motivo de referencia', c.referenciaDestino!['motivo'] as String?),
-                    _detailRow('Disponibilidad', 'Sin confirmar. No reserva cita ni transfiere la atención.'),
+                    _sectionTitle('Referencia original al enviar'),
+                    _detailRow(
+                      'Clínica',
+                      c.referenciaDestino!['sucursal_nombre'] as String?,
+                    ),
+                    _detailRow(
+                      'Especialidad',
+                      c.referenciaDestino!['especialidad_nombre'] as String?,
+                    ),
+                    _detailRow(
+                      'Médico receptor',
+                      c.referenciaDestino!['medico_email'] as String?,
+                    ),
+                    _detailRow(
+                      'Fecha propuesta',
+                      c.referenciaDestino!['fecha_propuesta'] as String?,
+                    ),
+                    _detailRow(
+                      'Hora propuesta',
+                      c.referenciaDestino!['hora_propuesta'] as String? ??
+                          'Sin proponer',
+                    ),
+                    _detailRow(
+                      'Motivo de referencia',
+                      c.referenciaDestino!['motivo'] as String?,
+                    ),
+                    _detailRow(
+                      'Al enviar',
+                      'Disponibilidad sin confirmar. El estado actual y la cita del traspaso se consultan en el buzón.',
+                    ),
                   ],
 
                   // Botón si requiere seguimiento y aún no se agendó
@@ -393,8 +470,8 @@ class _ConsultaCardState extends State<ConsultaCard> {
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
                       onPressed: widget.onAgendarSeguimiento,
-                      icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                      label: const Text('Agendar Cita de Seguimiento'),
+                      icon: Icon(Icons.calendar_today_rounded, size: 16),
+                      label: Text('Agendar Cita de Seguimiento'),
                     ),
                   ],
                 ],

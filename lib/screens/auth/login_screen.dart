@@ -14,6 +14,7 @@ import '../../config/theme.dart';
 import '../../models/enums.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/password_recovery.dart';
 import '../../providers/development_provider.dart';
 import '../../repositories/organization_repository.dart';
 import '../organization/organization_screen.dart';
@@ -192,9 +193,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return const OrganizationScreen();
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppTheme.authBackgroundGradient,
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.authGradient(context)),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -204,10 +203,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Card(
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
-                    side: const BorderSide(color: AppTheme.borderSubtle),
+                    side: BorderSide(
+                      color: AppTheme.colors(context).borderSubtle,
+                    ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.all(28),
+                    padding: EdgeInsets.all(
+                      MediaQuery.sizeOf(context).width < 600 ? 16 : 28,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -243,8 +246,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ? 'Crear cuenta'
                                     : 'Gestión Modular de Almacén y Clínica',
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppTheme.textSecondary,
+                                style: TextStyle(
+                                  color: AppTheme.colors(context).textSecondary,
                                   fontSize: 13,
                                 ),
                               ),
@@ -322,28 +325,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: busy
                                 ? null
                                 : () => run(() async {
-                                    await client.auth.resetPasswordForEmail(
+                                    await requestPasswordRecovery(
                                       email.text.trim(),
-                                      redirectTo:
-                                          (redirect.isNotEmpty || kIsWeb)
-                                          ? Uri.parse(
-                                                  redirect.isNotEmpty
-                                                      ? redirect
-                                                      : Uri.base.toString(),
-                                                )
-                                                .replace(
-                                                  fragment: '',
-                                                  queryParameters: {
-                                                    ...Uri.parse(
-                                                      redirect.isNotEmpty
-                                                          ? redirect
-                                                          : Uri.base.toString(),
-                                                    ).queryParameters,
-                                                    'stockmind_recovery': '1',
-                                                  },
-                                                )
-                                                .toString()
-                                          : null,
                                     );
                                     if (mounted)
                                       setState(
@@ -355,23 +338,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         if (kDebugMode && !recovery) ...[
                           const SizedBox(height: 24),
                           const Divider(),
-                          const Text(
+                          Text(
                             'DEV LOGIN · NO TOCAR',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.warning,
+                              color: AppTheme.colors(context).warning,
                               letterSpacing: 0.8,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
+                          Text(
                             'Acceso rápido a los perfiles para visualizar las pantallas y el proceso.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppTheme.textSecondary,
+                              color: AppTheme.colors(context).textSecondary,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -445,15 +428,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             key: messageKey,
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: AppTheme.surfaceSecondary,
+                              color: AppTheme.colors(context).surfaceSecondary,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               message,
                               semanticsLabel: message,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppTheme.textPrimary,
+                                color: AppTheme.colors(context).textPrimary,
                               ),
                             ),
                           ),

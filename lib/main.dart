@@ -17,6 +17,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_env.dart';
 import 'config/theme.dart';
+import 'config/theme_preference.dart';
 import 'navigation/app_router.dart';
 import 'navigation/route_names.dart';
 import 'providers/auth_provider.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
   // └─────────────────────────────────────┘
   WidgetsFlutterBinding.ensureInitialized();
 
+  await themePreference.load();
   await AppEnv.load();
 
   await Supabase.initialize(
@@ -101,69 +103,82 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      title: 'StockMind',
-      theme: AppTheme.lightTheme(),
-      // La BD aplica RLS; las rutas también exigen un módulo autorizado.
-      initialRoute: RouteNames.LOGIN,
-      routes: AppRouter.routes,
-      debugShowCheckedModeBanner: false,
-      builder: (context, child) {
-        // Reserve the system navigation area for every route, including dialogs.
-        // SafeArea removes the consumed padding; nested SafeAreas do not add it twice.
-        // Keyboard insets stay intact so each Scaffold/Dialog can resize normally.
-        final safeContent = SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: child ?? const SizedBox(),
-        );
-        final developmentRole = ref.watch(developmentRoleProvider);
-        if (!kDebugMode || developmentRole == null) return safeContent;
-        return Column(
-          children: [
-            Material(
-              color: AppTheme.primarySoft,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'DEV · ${developmentRole.name} · Visualización',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textPrimary,
+    return ListenableBuilder(
+      listenable: themePreference,
+      builder: (context, _) => MaterialApp(
+        navigatorKey: navigatorKey,
+        title: 'StockMind',
+        theme: AppTheme.lightTheme(),
+        darkTheme: AppTheme.darkTheme(),
+        themeMode: themePreference.mode,
+        themeAnimationDuration:
+            WidgetsBinding
+                .instance
+                .platformDispatcher
+                .accessibilityFeatures
+                .disableAnimations
+            ? Duration.zero
+            : AppTheme.motionDuration,
+        // La BD aplica RLS; las rutas también exigen un módulo autorizado.
+        initialRoute: RouteNames.LOGIN,
+        routes: AppRouter.routes,
+        debugShowCheckedModeBanner: false,
+        builder: (context, child) {
+          // Reserve the system navigation area for every route, including dialogs.
+          // SafeArea removes the consumed padding; nested SafeAreas do not add it twice.
+          // Keyboard insets stay intact so each Scaffold/Dialog can resize normally.
+          final safeContent = SafeArea(
+            top: true,
+            left: false,
+            right: false,
+            child: Semantics(container: true, child: child ?? const SizedBox()),
+          );
+          final developmentRole = ref.watch(developmentRoleProvider);
+          if (!kDebugMode || developmentRole == null) return safeContent;
+          return Column(
+            children: [
+              Material(
+                color: AppTheme.colors(context).primarySoft,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'DEV · ${developmentRole.name} · Visualización',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.colors(context).textPrimary,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton(
-                        onPressed: () =>
-                            navigatorKey.currentState?.pushAndRemoveUntil(
-                              MaterialPageRoute(
-                                builder: (_) => const LoginScreen(
-                                  showDevelopmentAccess: true,
+                        TextButton(
+                          onPressed: () =>
+                              navigatorKey.currentState?.pushAndRemoveUntil(
+                                MaterialPageRoute(
+                                  builder: (_) => const LoginScreen(
+                                    showDevelopmentAccess: true,
+                                  ),
                                 ),
+                                (_) => false,
                               ),
-                              (_) => false,
-                            ),
-                        child: const Text('Cambiar perfil'),
-                      ),
-                    ],
+                          child: const Text('Cambiar perfil'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(child: safeContent),
-          ],
-        );
-      },
+              Expanded(child: safeContent),
+            ],
+          );
+        },
+      ),
     );
   }
 }

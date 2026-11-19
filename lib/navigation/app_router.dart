@@ -6,6 +6,9 @@
 /// ═════════════════════════════════════════════
 
 import '../screens/warehouse/simple_warehouse_screen.dart';
+import '../screens/settings/settings_screen.dart';
+import '../screens/clinic/referrals_screen.dart';
+import '../screens/organization/organization_forms_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -60,7 +63,10 @@ class AppRouter {
   /// Mapa de rutas de la aplicación
   static Map<String, WidgetBuilder> get routes => _routes.map(
     (name, builder) => MapEntry(name, (context) {
-      if (name == RouteNames.LOGIN || name == RouteNames.SIGNUP)
+      // Presentation preferences do not require a session or module permission.
+      if (name == RouteNames.LOGIN ||
+          name == RouteNames.SIGNUP ||
+          name == RouteNames.settings)
         return builder(context);
       final developmentRole = kDebugMode
           ? ProviderScope.containerOf(
@@ -70,10 +76,12 @@ class AppRouter {
           : null;
       if (developmentRole != null) {
         final allowed =
-            developmentRole == UserRole.ADMIN ||
-            (developmentRole == UserRole.WAREHOUSE &&
-                name.startsWith('/warehouse/')) ||
-            (developmentRole == UserRole.CLINIC && name.startsWith('/clinic/'));
+            name != RouteNames.clinicalForms &&
+            (developmentRole == UserRole.ADMIN ||
+                (developmentRole == UserRole.WAREHOUSE &&
+                    name.startsWith('/warehouse/')) ||
+                (developmentRole == UserRole.CLINIC &&
+                    name.startsWith('/clinic/')));
         if (allowed) return builder(context);
         return const Scaffold(
           body: Center(
@@ -102,9 +110,9 @@ class AppRouter {
       final allowed = organizationRoute
           ? ctx.administrador
           : name.startsWith('/clinic/')
-          ? ctx.medico && ctx.clinicaDisponible
+          ? ctx.administrador || (ctx.medico && ctx.clinicaDisponible)
           : name.startsWith('/warehouse/')
-          ? ctx.warehouse
+          ? ctx.administrador || ctx.warehouse
           : false;
       if (!allowed)
         return const Scaffold(
@@ -114,7 +122,8 @@ class AppRouter {
         );
       if (ctx.consultaOnly &&
           name.startsWith('/warehouse/') &&
-          name != RouteNames.INVENTORY_QR) {
+          name != RouteNames.INVENTORY_QR &&
+          name != RouteNames.WAREHOUSE_HOME) {
         return SimpleWarehouseScreen(
           initialTab: switch (name) {
             RouteNames.LOTS ||
@@ -133,6 +142,7 @@ class AppRouter {
     // Auth
     RouteNames.LOGIN: (context) => const LoginScreen(),
     RouteNames.SIGNUP: (context) => const SignupScreen(),
+    RouteNames.settings: (context) => const SettingsScreen(),
 
     // Warehouse
     RouteNames.WAREHOUSE_HOME: (context) => const WarehouseHomeScreen(),
@@ -151,6 +161,11 @@ class AppRouter {
         const InventoryFlowScreen(initialTab: 2),
 
     // Clinic (con scope temporal por especialidad vía arguments)
+    RouteNames.transfers: (context) => const ReferralsScreen(),
+    RouteNames.clinicalForms: (context) => OrganizationFormsScreen(
+      empresaId: OrganizationRepository.context.empresaId,
+      sucursalId: OrganizationRepository.context.sucursalId,
+    ),
     RouteNames.CLINIC_HOME: (context) => ClinicHomeScreen(
       scopeInicial: ClinicScope.fromArg(
         ModalRoute.of(context)?.settings.arguments,

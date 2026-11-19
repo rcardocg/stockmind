@@ -5,10 +5,13 @@
 /// NEXT PHASE: Archivos adjuntos y recetas en PDF en Fase 3
 /// ═════════════════════════════════════════════
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../models/appointment_model.dart';
 import '../../models/consulta_model.dart';
 import '../../models/contacto_emergencia_model.dart';
@@ -33,11 +36,15 @@ class PatientDetailScreen extends ConsumerStatefulWidget {
   final Patient patient;
   final ClinicScope scopeInicial;
 
-  const PatientDetailScreen(
-      {super.key, required this.patient, this.scopeInicial = ClinicScope.todas});
+  const PatientDetailScreen({
+    super.key,
+    required this.patient,
+    this.scopeInicial = ClinicScope.todas,
+  });
 
   @override
-  ConsumerState<PatientDetailScreen> createState() => _PatientDetailScreenState();
+  ConsumerState<PatientDetailScreen> createState() =>
+      _PatientDetailScreenState();
 }
 
 class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
@@ -95,10 +102,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     _profesionCtrl = TextEditingController(text: _patient.profesion ?? '');
     _nitCtrl = TextEditingController(text: _patient.nit ?? '');
     _dpiCtrl = TextEditingController(text: _patient.dpi ?? '');
-    _seguroCompaniaCtrl =
-        TextEditingController(text: _patient.seguroCompania ?? '');
-    _seguroPolizaCtrl =
-        TextEditingController(text: _patient.seguroPoliza ?? '');
+    _seguroCompaniaCtrl = TextEditingController(
+      text: _patient.seguroCompania ?? '',
+    );
+    _seguroPolizaCtrl = TextEditingController(
+      text: _patient.seguroPoliza ?? '',
+    );
     _fechaNacimiento = _patient.fechaNacimiento;
     _tipoSangre = _patient.tipoSangre ?? '';
     _estadoCivil = _patient.estadoCivil ?? '';
@@ -181,11 +190,13 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         numeroExpediente: _expedienteCtrl.text.trim(),
         nombre: _nombreCtrl.text.trim(),
         email: _emailCtrl.text.trim().isEmpty ? null : _emailCtrl.text.trim(),
-        telefono:
-            _telefonoCtrl.text.trim().isEmpty ? null : _telefonoCtrl.text.trim(),
+        telefono: _telefonoCtrl.text.trim().isEmpty
+            ? null
+            : _telefonoCtrl.text.trim(),
         fechaNacimiento: _fechaNacimiento,
-        direccion:
-            _direccionCtrl.text.trim().isEmpty ? null : _direccionCtrl.text.trim(),
+        direccion: _direccionCtrl.text.trim().isEmpty
+            ? null
+            : _direccionCtrl.text.trim(),
         tipoSangre: _tipoSangre.isEmpty ? null : _tipoSangre,
         estadoCivil: _estadoCivil.isEmpty ? null : _estadoCivil,
         profesion: _profesionCtrl.text.trim().isEmpty
@@ -207,13 +218,13 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
       if (_contactoNombreCtrl.text.trim().isNotEmpty &&
           _contactoTelCtrl.text.trim().isNotEmpty) {
         final nuevoContacto = ContactoEmergencia(
-          id: _contactoEmergencia?.id ??
+          id:
+              _contactoEmergencia?.id ??
               'pending-${DateTime.now().microsecondsSinceEpoch}',
           pacienteId: _patient.id,
           nombre: _contactoNombreCtrl.text.trim(),
           telefono: _contactoTelCtrl.text.trim(),
-          tipoSangre:
-              _contactoTipoSangre.isEmpty ? null : _contactoTipoSangre,
+          tipoSangre: _contactoTipoSangre.isEmpty ? null : _contactoTipoSangre,
         );
         await ref
             .read(patientRepositoryProvider)
@@ -249,7 +260,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Confirmar Baja'),
           ),
@@ -293,8 +306,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             patient: _patient,
             consultaOriginal: consulta,
             // Con scope, la FK queda fijada al área del módulo.
-            especialidadIdInicial:
-                consulta?.especialidadId ?? scopeId,
+            especialidadIdInicial: consulta?.especialidadId ?? scopeId,
             bloquearEspecialidad: scope != ClinicScope.todas,
           ),
         ),
@@ -321,7 +333,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
           ),
@@ -336,9 +350,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           .deleteConsulta(consulta.id);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo eliminar: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('No se pudo eliminar: $e')));
       }
       AppLogger.error('ERROR_DELETE_CONSULTA', e);
     }
@@ -347,9 +360,14 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   Widget _infoRow(IconData icon, String label, String value) {
     return ListTile(
       dense: true,
-      leading: Icon(icon, size: 20, color: AppTheme.primary),
-      title: Text(label,
-          style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+      leading: Icon(icon, size: 20, color: AppTheme.colors(context).primary),
+      title: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          color: AppTheme.colors(context).textSecondary,
+        ),
+      ),
       subtitle: Text(
         value,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
@@ -363,28 +381,46 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         padding: const EdgeInsets.only(bottom: 96),
         children: [
           const SizedBox(height: 8),
-          _infoRow(Icons.numbers_rounded, 'Número de expediente',
-              _patient.numeroExpediente),
+          _infoRow(
+            Icons.numbers_rounded,
+            'Número de expediente',
+            _patient.numeroExpediente,
+          ),
           _infoRow(Icons.person_rounded, 'Nombre completo', _patient.nombre),
           _infoRow(Icons.email_rounded, 'Correo', _patient.email ?? '—'),
           _infoRow(Icons.phone_rounded, 'Teléfono', _patient.telefono ?? '—'),
-          _infoRow(Icons.cake_rounded, 'Fecha de nacimiento',
-              _fmt(_patient.fechaNacimiento) ?? '—'),
-          _infoRow(Icons.bloodtype_rounded, 'Tipo de sangre',
-              _patient.tipoSangre ?? '—'),
-          _infoRow(Icons.family_restroom_rounded, 'Estado civil',
-              _patient.estadoCivil ?? '—'),
+          _infoRow(
+            Icons.cake_rounded,
+            'Fecha de nacimiento',
+            _fmt(_patient.fechaNacimiento) ?? '—',
+          ),
+          _infoRow(
+            Icons.bloodtype_rounded,
+            'Tipo de sangre',
+            _patient.tipoSangre ?? '—',
+          ),
+          _infoRow(
+            Icons.family_restroom_rounded,
+            'Estado civil',
+            _patient.estadoCivil ?? '—',
+          ),
           _infoRow(Icons.work_rounded, 'Profesión', _patient.profesion ?? '—'),
           _infoRow(Icons.home_rounded, 'Dirección', _patient.direccion ?? '—'),
           _infoRow(Icons.badge_rounded, 'NIT', _patient.nit ?? '—'),
           _infoRow(Icons.credit_card_rounded, 'DPI', _patient.dpi ?? '—'),
-          _infoRow(Icons.health_and_safety_rounded, 'Seguro (compañía)',
-              _patient.seguroCompania ?? '—'),
-          _infoRow(Icons.description_rounded, 'Seguro (póliza)',
-              _patient.seguroPoliza ?? '—'),
+          _infoRow(
+            Icons.health_and_safety_rounded,
+            'Seguro (compañía)',
+            _patient.seguroCompania ?? '—',
+          ),
+          _infoRow(
+            Icons.description_rounded,
+            'Seguro (póliza)',
+            _patient.seguroPoliza ?? '—',
+          ),
 
           const Divider(height: 32),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               'CONTACTO DE EMERGENCIA',
@@ -392,7 +428,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 0.6,
-                color: AppTheme.textSecondary,
+                color: AppTheme.colors(context).textSecondary,
               ),
             ),
           ),
@@ -402,19 +438,31 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               child: Center(child: CircularProgressIndicator()),
             ),
           ] else if (_contactoEmergencia != null) ...[
-            _infoRow(Icons.contact_phone_rounded, 'Contacto',
-                _contactoEmergencia!.nombre),
-            _infoRow(Icons.phone_in_talk_rounded, 'Teléfono de urgencia',
-                _contactoEmergencia!.telefono),
+            _infoRow(
+              Icons.contact_phone_rounded,
+              'Contacto',
+              _contactoEmergencia!.nombre,
+            ),
+            _infoRow(
+              Icons.phone_in_talk_rounded,
+              'Teléfono de urgencia',
+              _contactoEmergencia!.telefono,
+            ),
             if (_contactoEmergencia!.tipoSangre != null)
-              _infoRow(Icons.bloodtype_outlined, 'Tipo de sangre',
-                  _contactoEmergencia!.tipoSangre!),
+              _infoRow(
+                Icons.bloodtype_outlined,
+                'Tipo de sangre',
+                _contactoEmergencia!.tipoSangre!,
+              ),
           ] else ...[
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(16),
               child: Text(
                 'Sin contacto de emergencia registrado. Pulsa "Editar Datos" para agregar uno.',
-                style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppTheme.colors(context).textMuted,
+                ),
               ),
             ),
           ],
@@ -423,8 +471,13 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(_errorMessage,
-                  style: const TextStyle(color: AppTheme.error, fontSize: 13)),
+              child: Text(
+                _errorMessage,
+                style: TextStyle(
+                  color: AppTheme.colors(context).error,
+                  fontSize: 13,
+                ),
+              ),
             ),
           ],
         ],
@@ -439,9 +492,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           TextFormField(
             controller: _expedienteCtrl,
             decoration: const InputDecoration(
-                labelText: 'Número de expediente *',
-                border: OutlineInputBorder(),
-                isDense: true),
+              labelText: 'Número de expediente *',
+              isDense: true,
+            ),
             textCapitalization: TextCapitalization.characters,
             validator: (v) =>
                 (v == null || v.trim().isEmpty) ? 'Requerido' : null,
@@ -450,9 +503,9 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           TextFormField(
             controller: _nombreCtrl,
             decoration: const InputDecoration(
-                labelText: 'Nombre completo *',
-                border: OutlineInputBorder(),
-                isDense: true),
+              labelText: 'Nombre completo *',
+              isDense: true,
+            ),
             textCapitalization: TextCapitalization.words,
             validator: (v) =>
                 (v == null || v.trim().isEmpty) ? 'Requerido' : null,
@@ -461,14 +514,18 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           TextFormField(
             controller: _emailCtrl,
             decoration: const InputDecoration(
-                labelText: 'Correo', border: OutlineInputBorder(), isDense: true),
+              labelText: 'Correo',
+              isDense: true,
+            ),
             keyboardType: TextInputType.emailAddress,
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _telefonoCtrl,
             decoration: const InputDecoration(
-                labelText: 'Teléfono', border: OutlineInputBorder(), isDense: true),
+              labelText: 'Teléfono',
+              isDense: true,
+            ),
             keyboardType: TextInputType.phone,
           ),
           const SizedBox(height: 12),
@@ -476,93 +533,111 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             onTap: _pickFechaNacimiento,
             child: InputDecorator(
               decoration: const InputDecoration(
-                  labelText: 'Fecha de nacimiento',
-                  border: OutlineInputBorder(),
-                  isDense: true),
+                labelText: 'Fecha de nacimiento',
+                isDense: true,
+              ),
               child: Text(_fmt(_fechaNacimiento) ?? 'Seleccionar…'),
             ),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _tipoSangre,
             decoration: const InputDecoration(
-                labelText: 'Tipo de sangre',
-                border: OutlineInputBorder(),
-                isDense: true),
+              labelText: 'Tipo de sangre',
+              isDense: true,
+            ),
             items: const ['', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
-                .map((t) =>
-                    DropdownMenuItem(value: t, child: Text(t.isEmpty ? '—' : t)))
+                .map(
+                  (t) => DropdownMenuItem(
+                    value: t,
+                    child: Text(t.isEmpty ? '—' : t),
+                  ),
+                )
                 .toList(),
             onChanged: (v) => setState(() => _tipoSangre = v ?? ''),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _estadoCivil,
             decoration: const InputDecoration(
-                labelText: 'Estado civil',
-                border: OutlineInputBorder(),
-                isDense: true),
-            items: const [
-              '',
-              'Soltera',
-              'Casada',
-              'Divorciada',
-              'Viuda',
-              'Unión Libre'
-            ].map((e) =>
-                DropdownMenuItem(value: e, child: Text(e.isEmpty ? '—' : e)))
-                .toList(),
+              labelText: 'Estado civil',
+              isDense: true,
+            ),
+            items:
+                const [
+                      '',
+                      'Soltera',
+                      'Casada',
+                      'Divorciada',
+                      'Viuda',
+                      'Unión Libre',
+                    ]
+                    .map(
+                      (e) => DropdownMenuItem(
+                        value: e,
+                        child: Text(e.isEmpty ? '—' : e),
+                      ),
+                    )
+                    .toList(),
             onChanged: (v) => setState(() => _estadoCivil = v ?? ''),
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _profesionCtrl,
             decoration: const InputDecoration(
-                labelText: 'Profesión', border: OutlineInputBorder(), isDense: true),
+              labelText: 'Profesión',
+              isDense: true,
+            ),
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _direccionCtrl,
             decoration: const InputDecoration(
-                labelText: 'Dirección', border: OutlineInputBorder(), isDense: true),
+              labelText: 'Dirección',
+              isDense: true,
+            ),
           ),
           const SizedBox(height: 12),
-          Row(
+          AdaptiveClinicalPanels(
+            minPanelWidth: 220,
+            maxColumns: 3,
             children: [
-              Expanded(
-                child: TextFormField(
-                    controller: _nitCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'NIT', border: OutlineInputBorder(), isDense: true)),
+              TextFormField(
+                controller: _nitCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'NIT',
+                  isDense: true,
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                    controller: _dpiCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'DPI', border: OutlineInputBorder(), isDense: true)),
+              TextFormField(
+                controller: _dpiCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'DPI',
+                  isDense: true,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          AdaptiveClinicalPanels(
+            minPanelWidth: 220,
+            maxColumns: 3,
             children: [
-              Expanded(
-                child: TextFormField(
-                    controller: _seguroCompaniaCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Seguro (compañía)',
-                        border: OutlineInputBorder(),
-                        isDense: true)),
+              TextFormField(
+                controller: _seguroCompaniaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Seguro (compañía)',
+                  isDense: true,
+                ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextFormField(
-                    controller: _seguroPolizaCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Seguro (póliza)',
-                        border: OutlineInputBorder(),
-                        isDense: true)),
+              TextFormField(
+                controller: _seguroPolizaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Seguro (póliza)',
+                  isDense: true,
+                ),
               ),
             ],
           ),
@@ -577,23 +652,28 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           TextFormField(
             controller: _contactoNombreCtrl,
             decoration: const InputDecoration(
-                labelText: 'Nombre del contacto de emergencia',
-                border: OutlineInputBorder(),
-                isDense: true),
+              labelText: 'Nombre del contacto de emergencia',
+              isDense: true,
+            ),
           ),
           const SizedBox(height: 10),
           TextFormField(
             controller: _contactoTelCtrl,
             decoration: const InputDecoration(
-                labelText: 'Teléfono de urgencia',
-                border: OutlineInputBorder(),
-                isDense: true),
+              labelText: 'Teléfono de urgencia',
+              isDense: true,
+            ),
             keyboardType: TextInputType.phone,
           ),
           if (_errorMessage.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text(_errorMessage,
-                style: const TextStyle(color: AppTheme.error, fontSize: 13)),
+            Text(
+              _errorMessage,
+              style: TextStyle(
+                color: AppTheme.colors(context).error,
+                fontSize: 13,
+              ),
+            ),
           ],
         ],
       ),
@@ -612,8 +692,10 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
       error: (e, _) => Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text('Error al cargar consultas:\n$e',
-              textAlign: TextAlign.center),
+          child: Text(
+            'Error al cargar consultas:\n$e',
+            textAlign: TextAlign.center,
+          ),
         ),
       ),
       data: (consultas) {
@@ -627,8 +709,11 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.medical_services_outlined,
-                      size: 48, color: AppTheme.textMuted),
+                  Icon(
+                    Icons.medical_services_outlined,
+                    size: 48,
+                    color: AppTheme.colors(context).textMuted,
+                  ),
                   const SizedBox(height: 12),
                   const Text('Sin atenciones clínicas registradas.'),
                   const SizedBox(height: 12),
@@ -645,7 +730,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
 
         final espMap = {
           for (final e in especialidadesAsync.valueOrNull ?? <Especialidad>[])
-            e.id: e.nombre
+            e.id: e.nombre,
         };
 
         return ListView.builder(
@@ -662,28 +747,31 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               onAgendarSeguimiento: scope == ClinicScope.emergencia
                   ? null
                   : () async {
-                if (consulta.fechaSeguimiento == null) return;
-                final nuevaCita = Appointment(
-                  id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
-                  patientId: _patient.id,
-                  especialidadId: consulta.especialidadId,
-                  fechaCita: consulta.fechaSeguimiento!,
-                  horaCita: '09:00:00',
-                  motivo: 'Seguimiento de consulta del ${_fmt(consulta.fechaConsulta)}',
-                  estado: 'pendiente',
-                );
-                await ref
-                    .read(appointmentsProvider.notifier)
-                    .addAppointment(nuevaCita);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      backgroundColor: AppTheme.success,
-                      content: Text('Cita de seguimiento agendada en el calendario'),
-                    ),
-                  );
-                }
-              },
+                      if (consulta.fechaSeguimiento == null) return;
+                      final nuevaCita = Appointment(
+                        id: 'pending-${DateTime.now().microsecondsSinceEpoch}',
+                        patientId: _patient.id,
+                        especialidadId: consulta.especialidadId,
+                        fechaCita: consulta.fechaSeguimiento!,
+                        horaCita: '09:00:00',
+                        motivo:
+                            'Seguimiento de consulta del ${_fmt(consulta.fechaConsulta)}',
+                        estado: 'pendiente',
+                      );
+                      await ref
+                          .read(appointmentsProvider.notifier)
+                          .addAppointment(nuevaCita);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: AppTheme.colors(context).success,
+                            content: Text(
+                              'Cita de seguimiento agendada en el calendario',
+                            ),
+                          ),
+                        );
+                      }
+                    },
             );
           },
         );
@@ -699,13 +787,13 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
 
     // Emergencia no maneja citas: toda atención es por ingreso directo.
     if (scope == ClinicScope.emergencia) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
             'Emergencia no maneja citas.\nLas atenciones se registran por ingreso directo en el historial.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppTheme.textSecondary),
+            style: TextStyle(color: AppTheme.colors(context).textSecondary),
           ),
         ),
       );
@@ -721,17 +809,17 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
             .toList();
 
         if (citasPaciente.isEmpty) {
-          return const Center(
+          return Center(
             child: Text(
               'No hay citas programadas para este paciente.',
-              style: TextStyle(color: AppTheme.textSecondary),
+              style: TextStyle(color: AppTheme.colors(context).textSecondary),
             ),
           );
         }
 
         final espMap = {
           for (final e in especialidadesAsync.valueOrNull ?? <Especialidad>[])
-            e.id: e.nombre
+            e.id: e.nombre,
         };
 
         return ListView.builder(
@@ -743,22 +831,21 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               appointment: cita,
               patientName: _patient.nombre,
               especialidadNombre: espMap[cita.especialidadId],
-              onIniciarConsulta: cita.estado != 'atendida' &&
-                      cita.estado != 'cancelada'
+              onIniciarConsulta:
+                  cita.estado != 'atendida' && cita.estado != 'cancelada'
                   ? () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => ConsultaFormScreen(
-                            params: ConsultaFormParams(
-                              patient: _patient,
-                              citaOrigen: cita,
-                              especialidadIdInicial: cita.especialidadId,
-                              bloquearEspecialidad:
-                                  scope != ClinicScope.todas,
-                            ),
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ConsultaFormScreen(
+                          params: ConsultaFormParams(
+                            patient: _patient,
+                            citaOrigen: cita,
+                            especialidadIdInicial: cita.especialidadId,
+                            bloquearEspecialidad: scope != ClinicScope.todas,
                           ),
                         ),
-                      )
+                      ),
+                    )
                   : null,
             );
           },
@@ -769,11 +856,16 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.clinic,
+      clinicalSection: ClinicalSection.patients,
       appBar: AppBar(
-        title: Text(_patient.nombre,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        title: Text(
+          _patient.nombre,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
         bottom: TabBar(
+          isScrollable: true,
           controller: _tabController,
           tabs: const [
             Tab(text: 'Información'),
@@ -782,13 +874,15 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildInformacionTab(),
-          _buildConsultasTab(),
-          _buildCitasTab(),
-        ],
+      body: ClinicalContent(
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildInformacionTab(),
+            _buildConsultasTab(),
+            _buildCitasTab(),
+          ],
+        ),
       ),
       floatingActionButton: _isEditing
           ? null
@@ -807,23 +901,27 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
                       child: OutlinedButton.icon(
                         onPressed: _isSaving ? null : _toggleEdit,
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.primary,
-                          side: const BorderSide(color: AppTheme.primary),
+                          foregroundColor: AppTheme.colors(context).primary,
+                          side: BorderSide(
+                            color: AppTheme.colors(context).primary,
+                          ),
                         ),
-                        icon: Icon(_isEditing
-                            ? Icons.save_rounded
-                            : Icons.edit_rounded),
-                        label: Text(_isEditing
-                            ? (_isSaving ? 'Guardando…' : 'Guardar Cambios')
-                            : 'Editar Datos'),
+                        icon: Icon(
+                          _isEditing ? Icons.save_rounded : Icons.edit_rounded,
+                        ),
+                        label: Text(
+                          _isEditing
+                              ? (_isSaving ? 'Guardando…' : 'Guardar Cambios')
+                              : 'Editar Datos',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     IconButton.filled(
                       tooltip: 'Dar de baja',
                       style: IconButton.styleFrom(
-                        backgroundColor: AppTheme.error,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppTheme.colors(context).error,
+                        foregroundColor: Theme.of(context).colorScheme.onError,
                       ),
                       icon: const Icon(Icons.delete_forever_rounded),
                       onPressed: _isSaving ? null : _confirmDelete,

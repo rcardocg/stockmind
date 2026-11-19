@@ -76,10 +76,10 @@ comprueba el despliegue remoto ni sustituye una prueba manual en la APK.
 | 2. Dueño que también atiende | Implementada | Administración y atención médica con la misma cuenta y permisos separados. |
 | 3. Formularios configurables | En curso | Implementación local y SQL probados; pendiente ejecutar SQL manual y validar el circuito remoto. |
 | 4. Referencias con agenda | En curso | Consulta de ocupación y referencia sin confirmar implementadas localmente; SQL y validación remota pendientes. |
-| 5. Buzón de traspasos | Pendiente | Solicitar y aceptar el traspaso con disponibilidad y contexto de la consulta previa. |
+| 5. Buzón y aceptación de traspasos | En curso | Flujo completo implementado y probado localmente contra las políticas y triggers suministrados. SQL actualizado pendiente de ejecución manual y validación remota. |
 
 La redirección de autenticación de la APK permanece diferida por decisión del
-usuario. La fase 2 está aprobada; el bloque actual autorizado es la fase 4.
+usuario. La fase 2 está aprobada; el bloque actual autorizado es la fase 5, con aceptación de referencias y expediente compartido.
 
 ### Avance de fase 3 (2026-10-29)
 
@@ -273,7 +273,90 @@ base temporal y políticas RLS de fixture, sin conexión al proyecto remoto.
 Estado: **en curso**. Pendiente ejecutar el SQL manual completo como propietario,
 desplegar el cliente actualizado y comprobar en Supabase/APK una referencia
 nueva, un receptor revocado, la preservación de consultas históricas y una
-colisión de reservas desde dos sesiones. La fase 5 sigue pendiente.
+colisión de reservas desde dos sesiones. El avance local de fase 5 se describe abajo.
+
+### Fase 5 — Buzón y aceptación de traspasos
+
+El diagnóstico proporcionado por el usuario identifica la causa del fallo del
+instalador anterior: `audit_logs` existe pero tiene **RLS deshabilitado**. Las
+cuatro funciones previas y `consultas.referencia_destino` están instaladas.
+`paciente_medicos` no existe. Se descartó el prototipo que usaba auditoría como
+almacén de estados y solo compartía acceso: no cumplía el traspaso con cita.
+
+El usuario eligió añadir **`consultas.traspaso_atencion` JSONB**. El SQL corregido
+se entrega directamente en la conversación, sin archivo de migración ni tablas
+nuevas. No se ejecutó SQL remoto. Tampoco se modifica ni se habilita RLS de
+`audit_logs`, y no se depende de `paciente_medicos`.
+
+Comportamiento implementado:
+
+- **Buzón de traspasos** muestra recibidas/enviadas con paciente, expediente,
+  fecha/hora propuestas, motivo, origen, receptor y respuesta. Los estados
+  persistentes son pendiente, aceptada, rechazada y cancelada. La consulta y
+  la referencia originales conservan sus datos, autoría y snapshot.
+- Al enviar una nueva solicitud se exige hora, se consulta la ocupación y el
+  trigger existente de fase 4 vuelve a comprobarla en el servidor. No se crea
+  una cita ni se cambia el responsable mientras está pendiente.
+- El receptor puede aceptar o rechazar; el solicitante puede cancelar mientras
+  está pendiente. Cada transición guarda actor, fecha e historial en JSONB.
+  Las referencias anteriores sin hora o metadatos siguen siendo legibles; al
+  aceptarlas debe elegirse una hora. Sus nombres de origen se obtienen del
+  catálogo actual al primer cambio de estado; se conservan los UUID originales.
+  No se hace backfill de consultas históricas.
+- Aceptar vuelve a leer la agenda bajo el **mismo bloqueo transaccional** de
+  fase 4 (`stockmind_agenda:empresa:medico:fecha`). Una hora ocupada mantiene la
+  solicitud pendiente; el diálogo permite consultar otra fecha y elegir otra
+  hora antes de intentarlo de nuevo. Una lectura fallida o una agenda con
+  inicios desconocidos bloquea la confirmación.
+- Se crea una cita real y se cambian `pacientes.medico_usuario_id` y
+  `pacientes.sucursal_id` en la misma transacción que la respuesta. La excepción
+  de `sm_identidad_clinica` solo admite ese cambio desde el servidor cuando
+  existe la aceptación y su cita correspondiente. Las demás identidades y
+  snapshots conservan su protección. Las políticas restrictivas existentes y
+  `sm_paciente` se conservan sin sustituirlos.
+- Si el paciente tiene otras citas activas, se exige resolverlas en Agenda antes
+  del traspaso: no se cancelan ni se dejan inaccesibles silenciosamente. Al
+  aceptar una solicitud se cancelan las otras solicitudes pendientes de ese
+  mismo paciente para evitar asignaciones incompatibles.
+- `citas.consulta_id` continúa representando la atención realizada. Al guardar
+  esa atención mediante `registrar_consulta`, el servidor vincula su consulta
+  previa y la cita en JSONB, conserva el UUID de la atención receptora en la
+  solicitud y protege el vínculo contra reemplazos. La plantilla nueva procede
+  del receptor; las respuestas de origen no se copian a los campos nuevos.
+- El contexto previo muestra motivo, hallazgos e indicaciones en solo lectura.
+  Está disponible en el expediente por traspaso y en el formulario al entrar
+  desde el buzón, Agenda, Sala de espera o una cita del expediente. Un fallo al
+  leerlo permite reintentar y bloquea el guardado hasta resolverlo.
+- El médico de origen conserva lectura autorizada desde el buzón después de
+  aceptar. Solo el responsable actual puede iniciar la cita del receptor.
+  Otros médicos, empresas, roles o clínicas no reciben acceso general al
+  historial. Se comprueban membresías y especialidades en servidor. En DEV no
+  hay llamadas remotas del buzón ni persistencia simulada.
+
+Validación: 64 pruebas Flutter aprobadas de traspasos, referencia con agenda,
+formulario e historial, perfiles, desarrollo y el directorio previo. `flutter analyze --no-pub --no-fatal-infos` termina sin
+errores ni advertencias; conserva los avisos informativos existentes. Las pruebas
+PostgreSQL se ejecutan con
+`python3 database/tests/run_referral_sharing_tests.py SQL_FASE5`, contra una base
+desechable en `/tmp:55445`, usuario `stockmind`. Reproducen las funciones, los
+triggers y las políticas permisivas/restrictivas suministradas por el usuario;
+el catálogo/resolución de plantillas y `sm_receptor_referencia` son fixtures
+locales de su contrato. Comprueban estados, contexto, permisos, transferencia
+atómica, alternativa de horario, rollback tras preparar la aceptación,
+concurrencia entre aceptaciones y reservas normales en otras clínicas,
+referencias antiguas sin hora, idempotencia, vínculo con la atención y
+preservación del formulario original. La reinstalación no crea tablas ni cambia
+auditoría. Esto no certifica el proyecto remoto.
+
+Estado: **en curso** hasta ejecutar el SQL nuevo como propietario, desplegar el
+cliente y probar con dos cuentas reales: enviar, cancelar/rechazar, ocupar el
+horario entre envío y aceptación, aceptar otra hora, comprobar cita/asignación,
+abrir el contexto desde Agenda y registrar una atención con su vínculo previo.
+La revisión visual en navegador y con lector de pantalla sigue pendiente.
+Sin duración ni jornada, la comprobación se limita a horas de inicio ocupadas;
+no garantiza ausencia de solapamientos de intervalos ni horario laboral.
+Cancelar una cita después de aceptar no revierte automáticamente la asignación.
+La autenticación de la APK continúa expresamente diferida.
 
 - Registrarse con correo/contraseña, confirmar e iniciar sesión. La sesión se restaura por Supabase; ya no depende de `profiles`. Sin membresías: “Registrar mi empresa” e invitaciones del correo confirmado. Varias membresías: elegir empresa y una sede autorizada. Cambiar contexto invalida los proveedores dependientes y los comandos pendientes de inventario. Cerrar sesión elimina el contexto y vuelve a Auth.
 - Registrar empresa solicita tipo, nombre y primera sucursal (código, dirección, departamento y municipio). La BD conserva el consecutivo existente para `empresa.codigo`; el cliente no lo genera. Empresa, sede y membresías del fundador se crean en una transacción con `auth.uid()`. Seleccionar tipo no verifica legalmente la institución. Una membresía no representa una suscripción comercial.
@@ -281,7 +364,7 @@ colisión de reservas desde dos sesiones. La fase 5 sigue pendiente.
 - Invitar por correo: seleccionar rol empresarial y, para cada sede, rol y especialidades (varias por médico). Cancelar una sede la omite. Caduca a los siete días; puede revocarse. El destinatario inicia sesión o registra una cuenta, confirma el mismo correo y acepta desde “Mi organización”. La BD bloquea la invitación durante la aceptación y comprueba correo, plazo, uso, empresa/sedes activas y la administración vigente del invitante. Las asignaciones proceden exclusivamente de la invitación almacenada. No hay creación administrativa de usuarios en Flutter; los invitados se registran mediante Auth.
 - Médico: abre sus pacientes, agenda y formularios existentes. Se cargan solo especialidades habilitadas para ese médico y sede, conservando las secciones general/ginecología/emergencia existentes. Registrar paciente lo asigna explícitamente al médico actual; no crea una copia por cada médico. `creado_por` identifica al registrador; `paciente_medicos` identifica a quienes atienden.
 - Secretaría: “Registro administrativo y agenda” permite seleccionar un médico, registrar paciente, agendar con sus especialidades y cancelar citas pendientes. No abre consultas ni expedientes clínicos generales. El administrador usa el directorio administrativo para asignar/revocar médicos; administrar no le permite consultar el historial clínico ni operar inventario. Para esos módulos necesita la membresía correspondiente.
-- Compartir atención exige que el administrador asigne al segundo médico en la sede. Crear una consulta exige paciente, médico, sede y especialidad coherentes. Si proviene de una cita, consulta y cierre de cita son una sola transacción. Las consultas no se borran: las ediciones mantienen snapshots anteriores en auditoría inmutable.
+- La asignación administrativa directa de atención exige que el administrador asigne al segundo médico en la sede; la fase 5 añade el traspaso controlado por aceptación con cita y cambio de responsable. Crear una consulta exige paciente, médico, sede y especialidad coherentes. Si proviene de una cita, consulta y cierre de cita son una sola transacción. Las consultas no se borran: las ediciones mantienen snapshots anteriores en auditoría inmutable.
 
 ## Preparación de hospitales (referencia histórica)
 

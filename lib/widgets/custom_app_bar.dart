@@ -14,6 +14,7 @@ import '../navigation/route_names.dart';
 import '../providers/auth_provider.dart';
 import '../repositories/organization_repository.dart';
 import '../providers/development_provider.dart';
+import 'application_scaffold.dart';
 
 // ╔════════════════════════╗
 // ║ WIDGETS                ║
@@ -25,16 +26,20 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
   final String title;
   final UserRole? role;
   final VoidCallback? onLogout;
+  final double toolbarHeight;
+  final bool automaticallyImplyLeading;
 
   const CustomAppBar({
     super.key,
     required this.title,
     this.role,
     this.onLogout,
+    this.toolbarHeight = kToolbarHeight,
+    this.automaticallyImplyLeading = true,
   });
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(toolbarHeight);
 
   void _handleLogout(BuildContext context, WidgetRef ref) {
     if (onLogout != null) {
@@ -57,6 +62,8 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ? ref.watch(organizationContextProvider)
         : null;
     return AppBar(
+      automaticallyImplyLeading: automaticallyImplyLeading,
+      toolbarHeight: toolbarHeight,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -64,7 +71,7 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           if (role != null)
             Text(
@@ -74,26 +81,41 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
                 UserRole.WAREHOUSE => 'Almacén',
                 UserRole.CLINIC => 'Atención clínica',
               },
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.textSecondary,
+                color: AppTheme.colors(context).textSecondary,
                 letterSpacing: 0.5,
               ),
             ),
-          if (organization?.sucursalNombre != null)
+          if (organization?.administrador == true &&
+              organization?.sucursalNombre != null &&
+              ApplicationShellScope.maybeOf(context)?.showOrganization != true)
             Text(
               '${organization!.empresaNombre ?? ''} · ${organization.sucursalNombre}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11),
+              style: TextStyle(fontSize: 11),
             ),
         ],
       ),
       actions: [
+        if (ApplicationShellScope.maybeOf(context) == null)
+          IconButton(
+            tooltip: 'Configuración',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              RouteNames.settings,
+              arguments: ModalRoute.of(context)?.settings.arguments,
+            ),
+          ),
         IconButton(
           tooltip: 'Cerrar Sesión',
-          icon: Icon(Icons.logout_rounded, color: AppTheme.error),
+          icon: Icon(
+            Icons.logout_rounded,
+            color: AppTheme.colors(context).error,
+          ),
           onPressed: () => _handleLogout(context, ref),
         ),
       ],

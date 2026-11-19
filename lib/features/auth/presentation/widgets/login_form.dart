@@ -8,10 +8,7 @@ import 'package:stockmind/features/auth/services/auth_service.dart';
 class LoginForm extends StatefulWidget {
   final AuthService? authService;
 
-  const LoginForm({
-    super.key,
-    this.authService,
-  });
+  const LoginForm({super.key, this.authService});
 
   @override
   State<LoginForm> createState() => _LoginFormState();
@@ -93,8 +90,10 @@ class _LoginFormState extends State<LoginForm> {
             onFieldSubmitted: (_) => _handleLogin(),
             suffixIcon: IconButton(
               icon: Icon(
-                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                color: AppTheme.textSecondary,
+                _obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: AppTheme.colors(context).textSecondary,
                 size: 20,
               ),
               onPressed: () {
@@ -114,10 +113,10 @@ class _LoginFormState extends State<LoginForm> {
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              child: const Text(
+              child: Text(
                 '¿Olvidaste tu contraseña?',
                 style: TextStyle(
-                  color: AppTheme.primary,
+                  color: AppTheme.colors(context).primary,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
                 ),

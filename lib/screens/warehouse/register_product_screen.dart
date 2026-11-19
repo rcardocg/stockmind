@@ -6,6 +6,8 @@
 /// ═════════════════════════════════════════════
 library;
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -200,7 +202,8 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ApplicationScaffold(
+    module: AppModule.warehouse,
     appBar: AppBar(
       title: Text(
         widget.item == null ? 'Registrar producto' : 'Configurar producto',
@@ -208,7 +211,7 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
     ),
     body: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+        constraints: const BoxConstraints(maxWidth: AppTheme.formMaxWidth),
         child: ListView(
           padding: AppTheme.pagePadding,
           children: [
@@ -288,7 +291,8 @@ class _RegisterProductScreenState extends ConsumerState<RegisterProductScreen> {
                   _field(key),
               ],
             ),
-            if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
+            if (_error != null)
+              Text(_error!, style: AppTheme.styles(context).qrErrorText),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: _saving || ref.watch(inventoryConsultationOnlyProvider)

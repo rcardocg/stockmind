@@ -38,7 +38,7 @@ Future<String?> showInventoryQrDialog(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(description, style: AppTheme.supportingText),
+              Text(description, style: AppTheme.styles(context).supportingText),
               const SizedBox(height: 16),
               Center(
                 child: SizedBox(
@@ -57,11 +57,14 @@ Future<String?> showInventoryQrDialog(
                 ),
               ),
               const SizedBox(height: 12),
-              SelectableText(qr.value, style: AppTheme.supportingText),
+              SelectableText(
+                qr.value,
+                style: AppTheme.styles(context).supportingText,
+              ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Esta etiqueta identifica el registro. Leerla no mueve inventario.',
-                style: AppTheme.supportingText,
+                style: AppTheme.styles(context).supportingText,
               ),
             ],
           ),

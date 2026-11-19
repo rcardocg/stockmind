@@ -282,11 +282,13 @@ void main() {
       );
       await tester.tap(find.byType(ListTile).first);
       await tester.pumpAndSettle();
-      expect(find.text('REFERENCIA PROPUESTA · SIN CONFIRMAR'), findsOneWidget);
+      expect(find.text('REFERENCIA ORIGINAL AL ENVIAR'), findsOneWidget);
       expect(find.text('receiver@hospital.test'), findsOneWidget);
       expect(find.text('Valoración pediátrica'), findsOneWidget);
       expect(
-        find.text('Sin confirmar. No reserva cita ni transfiere la atención.'),
+        find.text(
+          'Disponibilidad sin confirmar. El estado actual y la cita del traspaso se consultan en el buzón.',
+        ),
         findsOneWidget,
       );
     },

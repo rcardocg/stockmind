@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stockmind/config/theme.dart';
+import 'package:stockmind/widgets/warehouse_bento.dart';
 import 'package:stockmind/models/inventory_item_model.dart';
 import 'package:stockmind/models/product_lot_model.dart';
 import 'package:stockmind/models/shelf_model.dart';
@@ -171,17 +172,35 @@ void main() {
   ) async {
     await _pump(tester);
     for (final task in {
-      'Recibir productos': 'Recibir → revisar → ubicar',
-      'Existencias y salidas': 'Existencias por ubicación',
-      'Trasladar productos': 'Preparar → despachar → recibir',
-      'Consultar historial': 'Sin registros',
-      'Reponer inventario': 'Gestionar pedidos confirmados',
+      'Lotes': 'Recibir → revisar → ubicar',
+      'Consultar inventario': 'Existencias por ubicación',
+      'Nuevo movimiento': 'Preparar → despachar → recibir',
+      'Ver historial': 'Sin registros',
+      'Reposición': 'Gestionar pedidos confirmados',
     }.entries) {
+      tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(WarehouseHomeScreen),
+                  matching: find.byType(Scrollable),
+                )
+                .last,
+          )
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text(task.key),
         150,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(WarehouseHomeScreen),
+              matching: find.byType(Scrollable),
+            )
+            .last,
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.text(task.key));
       await tester.pumpAndSettle();
       expect(find.text(task.value), findsOneWidget);
@@ -192,26 +211,34 @@ void main() {
     expect(find.text('Flujo de inventario'), findsNothing);
   });
 
-  testWidgets('Los pendientes separan borradores de traslados por recibir', (
+  testWidgets('El resumen integrado usa movimientos reales del período', (
     tester,
   ) async {
     await _pump(
       tester,
       rows: {
-        'recepciones': [
-          {'estado': 'borrador'},
-          {'estado': 'validada'},
-        ],
-        'traslados': [
-          {'estado': 'borrador'},
-          {'estado': 'transito'},
-          {'estado': 'parcial'},
-          {'estado': 'recibido'},
+        'movimientos_inventario': [
+          {
+            'tipo': 'consumo',
+            'cantidad': 3,
+            'solicitado_en': DateTime.now().toIso8601String(),
+            'motivo': 'Consumo registrado',
+          },
+          {
+            'tipo': 'consumo',
+            'cantidad': 2,
+            'solicitado_en': DateTime.now()
+                .subtract(const Duration(days: 31))
+                .toIso8601String(),
+          },
+          {'tipo': 'ingreso', 'cantidad': 4, 'solicitado_en': null},
         ],
       },
     );
-    expect(find.textContaining('1 borradores por revisar'), findsOneWidget);
-    expect(find.textContaining('2 por recibir'), findsOneWidget);
+    final metrics = tester
+        .widgetList<WarehouseMetricCard>(find.byType(WarehouseMetricCard))
+        .toList();
+    expect(metrics.map((metric) => metric.value), [null, null, null, 1]);
     expect(tester.takeException(), isNull);
   });
 

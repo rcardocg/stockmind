@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+
 import '../config/theme.dart';
 
 // ╔════════════════════════╗
@@ -16,10 +17,7 @@ import '../config/theme.dart';
 class LoadingPlaceholder extends StatelessWidget {
   final String message;
 
-  const LoadingPlaceholder({
-    super.key,
-    this.message = 'Cargando datos...',
-  });
+  const LoadingPlaceholder({super.key, this.message = 'Cargando datos...'});
 
   @override
   Widget build(BuildContext context) {
@@ -27,17 +25,19 @@ class LoadingPlaceholder extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const CircularProgressIndicator(
+          CircularProgressIndicator(
             strokeWidth: 3,
-            valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primary),
+            valueColor: AlwaysStoppedAnimation<Color>(
+              AppTheme.colors(context).primary,
+            ),
           ),
           const SizedBox(height: 16),
           Text(
             message,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: AppTheme.textSecondary,
+              color: AppTheme.colors(context).textSecondary,
             ),
           ),
         ],

@@ -73,7 +73,10 @@ void main() {
         expect(find.text('Entrar como $role'), findsOneWidget);
       await tapVisible(tester, find.text('Entrar como ADMIN'));
       expect(find.byType(OrganizationScreen), findsOneWidget);
-      await tapVisible(tester, find.text('Abrir almacén'));
+      await tapVisible(
+        tester,
+        find.byKey(const ValueKey('shell-nav-warehouse')),
+      );
       expect(find.byType(WarehouseHomeScreen), findsOneWidget);
       await tapVisible(tester, find.text('Recibir productos'));
       expect(find.byType(InventoryFlowScreen), findsOneWidget);

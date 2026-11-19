@@ -8,10 +8,13 @@ import 'package:http/http.dart' as http;
 // ignore: depend_on_referenced_packages
 import 'package:http/testing.dart';
 import 'package:stockmind/main.dart';
+import 'package:stockmind/config/theme_preference.dart';
+import 'package:stockmind/widgets/warehouse_bento.dart';
 import 'package:stockmind/repositories/organization_repository.dart';
 import 'package:stockmind/screens/auth/login_screen.dart';
 import 'package:stockmind/screens/clinic/clinic_home_screen.dart';
 import 'package:stockmind/screens/organization/staff_agenda_screen.dart';
+import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
 import 'package:stockmind/screens/warehouse/simple_warehouse_screen.dart';
 import 'package:stockmind/screens/organization/organization_screen.dart';
 import 'package:stockmind/navigation/route_names.dart';
@@ -27,6 +30,7 @@ void main() {
   const branchId = '00000000-0000-4000-8000-000000000011';
   String? role;
   bool temporary = false;
+  bool loadFails = false;
   bool multipleBranches = false;
   bool suspended = false;
   bool clinicCreated = false;
@@ -56,6 +60,8 @@ void main() {
 
   setUp(() async {
     role = null;
+    loadFails = false;
+    themePreference.mode = ThemeMode.system;
     temporary = false;
     multipleBranches = false;
     suspended = false;
@@ -80,6 +86,14 @@ void main() {
         final endpoint = request.url.path.split('/').last;
         Object result = [];
         if (endpoint == 'perfil_usuario') {
+          if (loadFails) {
+            return http.Response(
+              jsonEncode({'code': '42501', 'message': 'Lectura no disponible'}),
+              403,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
           expect(temporary, isFalse);
           result = {
             'solo_consulta': true,
@@ -228,6 +242,70 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final size in const [
+    Size(1440, 900),
+    Size(1280, 800),
+    Size(768, 1024),
+    Size(390, 844),
+  ]) {
+    for (final dark in [false, true]) {
+      testWidgets('Authorized organization $size dark=$dark', (tester) async {
+        role = 'admin';
+        themePreference.mode = dark ? ThemeMode.dark : ThemeMode.light;
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await open(tester);
+        final metrics = tester.widgetList<WarehouseMetricCard>(
+          find.byType(WarehouseMetricCard),
+        );
+        expect(metrics.map((m) => m.value).toList(), [null, 1, null]);
+        final reads = calls.length;
+        for (final label in [
+          'Registrar nueva clínica',
+          'Registrar personal',
+          'Registrar bodega',
+          'Formularios por especialidad',
+          'Atender como médico',
+        ]) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        expect(
+          calls.length,
+          reads,
+          reason: 'Cards must reuse the loaded snapshot',
+        );
+        expect(find.text('Mis pacientes y consultas'), findsNothing);
+        expect(OrganizationRepository.context.administrador, isTrue);
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+
+  testWidgets('Organization read failure can retry without inventing counts', (
+    tester,
+  ) async {
+    role = 'admin';
+    await open(tester);
+    loadFails = true;
+    final refresh = find.text('Actualizar membresías e invitaciones');
+    await tester.ensureVisible(refresh);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lectura no disponible'), findsOneWidget);
+    expect(find.byType(WarehouseMetricCard), findsNothing);
+    loadFails = false;
+    await tester.tap(find.text('Reintentar carga'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WarehouseMetricCard), findsNWidgets(3));
+    expect(find.text('Registrar personal'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final profile in [
     'medico',
     'secretaria',
@@ -263,7 +341,32 @@ void main() {
             isFalse,
           );
         case 'inventario':
+          expect(find.byType(WarehouseHomeScreen), findsOneWidget);
+          await tester.scrollUntilVisible(
+            find.text('Nuevo movimiento'),
+            250,
+            scrollable: find
+                .descendant(
+                  of: find.byType(WarehouseHomeScreen),
+                  matching: find.byType(Scrollable),
+                )
+                .last,
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Nuevo movimiento'));
+          await tester.pumpAndSettle();
           expect(find.byType(SimpleWarehouseScreen), findsOneWidget);
+          expect(
+            tester
+                .widget<SimpleWarehouseScreen>(
+                  find.byType(SimpleWarehouseScreen),
+                )
+                .initialTab,
+            2,
+          );
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(find.byType(WarehouseHomeScreen), findsOneWidget);
         case 'secretaria':
         case 'administrador_sucursal':
           expect(find.byType(StaffAgendaScreen), findsOneWidget);
@@ -317,7 +420,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(branches);
       await tester.pumpAndSettle();
-      expect(find.text('Clínica Norte'), findsOneWidget);
+      expect(
+        find.widgetWithText(DropdownMenuItem<String>, 'Clínica Norte'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -352,7 +458,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('administration alone does not grant clinical access', (
+  testWidgets('company administration opens the clinical module', (
     tester,
   ) async {
     role = 'admin';
@@ -364,7 +470,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text('Acceso no autorizado. Regrese a Mi organización.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(assignments, isEmpty);
     await tester.pumpWidget(const SizedBox());

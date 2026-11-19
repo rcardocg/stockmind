@@ -5,10 +5,13 @@
 /// NEXT PHASE: Capacidad y asignación de ubicaciones por estantería en Fase 2
 /// ═════════════════════════════════════════════
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../models/enums.dart';
 import '../../models/shelf_model.dart';
 import '../../models/inventory_qr.dart';
@@ -133,7 +136,9 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
             child: const Text('Desactivar'),
           ),
         ],
@@ -163,7 +168,8 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
   Widget build(BuildContext context) {
     final shelvesAsync = ref.watch(shelvesProvider);
 
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.warehouse,
       appBar: const CustomAppBar(
         title: 'Estanterías',
         role: UserRole.WAREHOUSE,
@@ -175,39 +181,41 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         tooltip: 'Nueva estantería',
         child: const Icon(Icons.add_rounded),
       ),
-      body: shelvesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Error al cargar las estanterías:\n$e',
-              textAlign: TextAlign.center,
+      body: ClinicalContent(
+        child: shelvesAsync.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'Error al cargar las estanterías:\n$e',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
-        ),
-        data: (shelves) => RefreshIndicator(
-          onRefresh: () => ref.read(shelvesProvider.notifier).refresh(),
-          child: shelves.isEmpty
-              ? ListView(
-                  children: const [
-                    SizedBox(height: 200),
-                    Center(child: Text('Sin estanterías registradas.')),
-                  ],
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.only(top: 8, bottom: 88),
-                  itemCount: shelves.length,
-                  itemBuilder: (context, index) => _ShelfCard(
-                    shelf: shelves[index],
-                    onDelete: ref.watch(inventoryConsultationOnlyProvider)
-                        ? null
-                        : () => _confirmDelete(shelves[index]),
-                    onEdit: ref.watch(inventoryConsultationOnlyProvider)
-                        ? null
-                        : () => _openAddDialog(shelf: shelves[index]),
+          data: (shelves) => RefreshIndicator(
+            onRefresh: () => ref.read(shelvesProvider.notifier).refresh(),
+            child: shelves.isEmpty
+                ? ListView(
+                    children: const [
+                      SizedBox(height: 200),
+                      Center(child: Text('Sin estanterías registradas.')),
+                    ],
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.only(top: 8, bottom: 88),
+                    itemCount: shelves.length,
+                    itemBuilder: (context, index) => _ShelfCard(
+                      shelf: shelves[index],
+                      onDelete: ref.watch(inventoryConsultationOnlyProvider)
+                          ? null
+                          : () => _confirmDelete(shelves[index]),
+                      onEdit: ref.watch(inventoryConsultationOnlyProvider)
+                          ? null
+                          : () => _openAddDialog(shelf: shelves[index]),
+                    ),
                   ),
-                ),
+          ),
         ),
       ),
     );
@@ -232,29 +240,31 @@ class _ShelfCard extends ConsumerWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.borderSubtle),
+        side: BorderSide(color: AppTheme.colors(context).borderSubtle),
       ),
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: ListTile(
           leading: CircleAvatar(
-            backgroundColor: AppTheme.primarySoft,
-            foregroundColor: AppTheme.primary,
+            backgroundColor: AppTheme.colors(context).primarySoft,
+            foregroundColor: AppTheme.colors(context).primary,
             child: const Icon(Icons.warehouse_rounded),
           ),
           title: Text(
             shelf.codigo,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 15,
-              color: AppTheme.textPrimary,
+              color: AppTheme.colors(context).textPrimary,
             ),
           ),
           subtitle: Text(
             '${shelf.isActive ? 'Activa' : 'Inactiva'} · Capacidad: ${shelf.capacidad ?? 'Sin medir'}\n${shelf.condiciones.isEmpty ? 'Sin condiciones especiales' : shelf.condiciones.join(', ')}',
             style: TextStyle(
               fontSize: 12,
-              color: shelf.isActive ? AppTheme.success : AppTheme.textMuted,
+              color: shelf.isActive
+                  ? AppTheme.colors(context).success
+                  : AppTheme.colors(context).textMuted,
             ),
           ),
           trailing: Row(
@@ -288,7 +298,7 @@ class _ShelfCard extends ConsumerWidget {
               IconButton(
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                color: AppTheme.error,
+                color: AppTheme.colors(context).error,
                 tooltip: 'Desactivar ubicación',
                 onPressed: onDelete,
               ),

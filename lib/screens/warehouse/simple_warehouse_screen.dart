@@ -1,8 +1,11 @@
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../models/enums.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/inventory_provider.dart';
@@ -176,227 +179,236 @@ class _SimpleWarehouseScreenState extends ConsumerState<SimpleWarehouseScreen> {
     return DefaultTabController(
       length: 3,
       initialIndex: widget.initialTab,
-      child: Scaffold(
+      child: ApplicationScaffold(
+        module: AppModule.warehouse,
         appBar: const CustomAppBar(title: 'Almacén', role: UserRole.WAREHOUSE),
-        body: Column(
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
-              Padding(
-                padding: AppTheme.pagePadding,
-                child: Text(_error!, style: AppTheme.qrErrorText),
-              ),
-            if (pending != null && !_busy)
-              TextButton(
-                onPressed: _send,
-                child: const Text('Reintentar la misma operación'),
-              ),
-            const TabBar(
-              tabs: [
-                Tab(text: 'Productos'),
-                Tab(text: 'Lotes'),
-                Tab(text: 'Operaciones'),
-              ],
-            ),
-            Expanded(
-              child: ref
-                  .watch(simpleWarehouseProvider)
-                  .when(
-                    loading: () =>
-                        const Center(child: CircularProgressIndicator()),
-                    error: (e, _) => ListView(
-                      padding: AppTheme.pagePadding,
-                      children: [
-                        const Text(
-                          'No se pudo cargar el almacén. Si falta warehouse_simple, ejecuta primero el SQL de configuración entregado.',
-                        ),
-                        Text(OrganizationRepository.describeError(e)),
-                        TextButton(
-                          onPressed: () =>
-                              ref.invalidate(simpleWarehouseProvider),
-                          child: const Text('Reintentar'),
-                        ),
-                      ],
-                    ),
-                    data: (data) {
-                      final products = List<Map<String, dynamic>>.from(
-                        data['productos'],
-                      );
-                      final lots = List<Map<String, dynamic>>.from(
-                        data['lotes'],
-                      );
-                      final locations = List<Map<String, dynamic>>.from(
-                        data['ubicaciones'],
-                      );
-                      String productName(dynamic id) =>
-                          products
-                                  .where((p) => p['id'] == id)
-                                  .firstOrNull?['nombre']
-                              as String? ??
-                          '$id';
-                      String locationName(dynamic id) =>
-                          locations
-                                  .where((s) => s['id'] == id)
-                                  .firstOrNull?['codigo']
-                              as String? ??
-                          '—';
-                      Widget page(List<Widget> children) => RefreshIndicator(
-                        onRefresh: () async {
-                          ref.invalidate(simpleWarehouseProvider);
-                          await ref.read(simpleWarehouseProvider.future);
-                        },
-                        child: ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: AppTheme.pagePadding,
-                          children: children,
-                        ),
-                      );
-                      return TabBarView(
-                        children: [
-                          page([
-                            const Text(
-                              '1. Registra el producto. 2. Ingresa su lote con proveedor y cantidad.',
-                            ),
-                            FilledButton.icon(
-                              onPressed: locked
-                                  ? null
-                                  : () => _form('producto', data),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Registrar producto'),
-                            ),
-                            for (final p in products)
-                              ListTile(
-                                title: Text('${p['nombre'] ?? p['sku']}'),
-                                subtitle: Text(
-                                  '${p['sku']} · ${_types[p['tipo']] ?? 'Pendiente de clasificar'} · ${p['unidad_base'] ?? 'unidad'}',
-                                ),
-                                trailing: IconButton(
-                                  tooltip: 'Editar producto',
-                                  onPressed: locked
-                                      ? null
-                                      : () =>
-                                            _form('producto', data, product: p),
-                                  icon: const Icon(Icons.edit_outlined),
-                                ),
-                              ),
-                            TextButton(
-                              onPressed: () => Navigator.pushNamed(
-                                context,
-                                RouteNames.INVENTORY_QR,
-                              ),
-                              child: const Text('Consultar etiquetas QR'),
-                            ),
-                          ]),
-                          page([
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                FilledButton(
-                                  onPressed: locked
-                                      ? null
-                                      : () => _form('ingreso', data),
-                                  child: const Text('Ingresar lote'),
-                                ),
-                                OutlinedButton(
-                                  onPressed: locked
-                                      ? null
-                                      : () => _form('ubicacion', data),
-                                  child: const Text('Crear ubicación'),
-                                ),
-                              ],
-                            ),
-                            if (lots.isEmpty)
-                              const ListTile(
-                                title: Text('Sin lotes en esta sucursal'),
-                              ),
-                            for (final l in lots)
-                              Card(
-                                child: ExpansionTile(
-                                  title: Text(
-                                    '${productName(l['id_producto'])} · ${l['numero_lote']}',
-                                  ),
-                                  subtitle: Text(
-                                    '${l['cantidad'] ?? 'Cantidad por verificar'} ${products.where((p) => p['id'] == l['id_producto']).firstOrNull?['unidad_base'] ?? ''} · ${locationName(l['id_estanteria'])}',
-                                  ),
-                                  children: [
-                                    ListTile(
-                                      title: Text(
-                                        'Proveedor: ${l['proveedor'] ?? 'Por verificar'}',
-                                      ),
-                                      subtitle: Text(
-                                        'Vencimiento: ${l['fecha_vencimiento'] ?? 'No aplica / por verificar'}\n${l['especificaciones'] ?? ''}\n${l['condiciones_almacenamiento'] ?? ''}',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ]),
-                          page([
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                FilledButton(
-                                  onPressed: locked
-                                      ? null
-                                      : () => _form('salida', data),
-                                  child: const Text('Registrar salida'),
-                                ),
-                                OutlinedButton(
-                                  onPressed: locked
-                                      ? null
-                                      : () => _form('traslado', data),
-                                  child: const Text('Trasladar lote'),
-                                ),
-                              ],
-                            ),
-                            const Text(
-                              'Las operaciones futuras se guardan pendientes y se ejecutan al confirmar. No reservan cantidades.',
-                            ),
-                            for (final m in List<Map<String, dynamic>>.from(
-                              data['movimientos'],
-                            ))
-                              Card(
-                                child: ListTile(
-                                  title: Text(
-                                    '${m['tipo']} · ${m['cantidad']} · ${m['estado']}',
-                                  ),
-                                  subtitle: Text(
-                                    '${productName(lots.where((l) => l['id'] == m['lote_id']).firstOrNull?['id_producto'])}\n${_dateLabel(m['fecha_operacion'])}\n${locationName(m['origen_id'])} → ${locationName(m['destino_id'])}\n${m['motivo']}\n${m['especificaciones'] ?? ''}',
-                                  ),
-                                  trailing: m['estado'] == 'pendiente'
-                                      ? Wrap(
-                                          children: [
-                                            IconButton(
-                                              tooltip: 'Ejecutar operación',
-                                              onPressed: locked
-                                                  ? null
-                                                  : () => _execute(m),
-                                              icon: const Icon(
-                                                Icons.play_arrow,
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Cancelar operación',
-                                              onPressed: locked
-                                                  ? null
-                                                  : () => _execute(
-                                                      m,
-                                                      cancel: true,
-                                                    ),
-                                              icon: const Icon(Icons.close),
-                                            ),
-                                          ],
-                                        )
-                                      : null,
-                                ),
-                              ),
-                          ]),
-                        ],
-                      );
-                    },
+        body: ClinicalContent(
+          child: Column(
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              if (_error != null)
+                Padding(
+                  padding: AppTheme.pagePadding,
+                  child: Text(
+                    _error!,
+                    style: AppTheme.styles(context).qrErrorText,
                   ),
-            ),
-          ],
+                ),
+              if (pending != null && !_busy)
+                TextButton(
+                  onPressed: _send,
+                  child: const Text('Reintentar la misma operación'),
+                ),
+              const TabBar(
+                tabs: [
+                  Tab(text: 'Productos'),
+                  Tab(text: 'Lotes'),
+                  Tab(text: 'Operaciones'),
+                ],
+              ),
+              Expanded(
+                child: ref
+                    .watch(simpleWarehouseProvider)
+                    .when(
+                      loading: () =>
+                          const Center(child: CircularProgressIndicator()),
+                      error: (e, _) => ListView(
+                        padding: AppTheme.pagePadding,
+                        children: [
+                          const Text(
+                            'No se pudo cargar el almacén. Si falta warehouse_simple, ejecuta primero el SQL de configuración entregado.',
+                          ),
+                          Text(OrganizationRepository.describeError(e)),
+                          TextButton(
+                            onPressed: () =>
+                                ref.invalidate(simpleWarehouseProvider),
+                            child: const Text('Reintentar'),
+                          ),
+                        ],
+                      ),
+                      data: (data) {
+                        final products = List<Map<String, dynamic>>.from(
+                          data['productos'],
+                        );
+                        final lots = List<Map<String, dynamic>>.from(
+                          data['lotes'],
+                        );
+                        final locations = List<Map<String, dynamic>>.from(
+                          data['ubicaciones'],
+                        );
+                        String productName(dynamic id) =>
+                            products
+                                    .where((p) => p['id'] == id)
+                                    .firstOrNull?['nombre']
+                                as String? ??
+                            '$id';
+                        String locationName(dynamic id) =>
+                            locations
+                                    .where((s) => s['id'] == id)
+                                    .firstOrNull?['codigo']
+                                as String? ??
+                            '—';
+                        Widget page(List<Widget> children) => RefreshIndicator(
+                          onRefresh: () async {
+                            ref.invalidate(simpleWarehouseProvider);
+                            await ref.read(simpleWarehouseProvider.future);
+                          },
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: AppTheme.pagePadding,
+                            children: children,
+                          ),
+                        );
+                        return TabBarView(
+                          children: [
+                            page([
+                              const Text(
+                                '1. Registra el producto. 2. Ingresa su lote con proveedor y cantidad.',
+                              ),
+                              FilledButton.icon(
+                                onPressed: locked
+                                    ? null
+                                    : () => _form('producto', data),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Registrar producto'),
+                              ),
+                              for (final p in products)
+                                ListTile(
+                                  title: Text('${p['nombre'] ?? p['sku']}'),
+                                  subtitle: Text(
+                                    '${p['sku']} · ${_types[p['tipo']] ?? 'Pendiente de clasificar'} · ${p['unidad_base'] ?? 'unidad'}',
+                                  ),
+                                  trailing: IconButton(
+                                    tooltip: 'Editar producto',
+                                    onPressed: locked
+                                        ? null
+                                        : () => _form(
+                                            'producto',
+                                            data,
+                                            product: p,
+                                          ),
+                                    icon: const Icon(Icons.edit_outlined),
+                                  ),
+                                ),
+                              TextButton(
+                                onPressed: () => Navigator.pushNamed(
+                                  context,
+                                  RouteNames.INVENTORY_QR,
+                                ),
+                                child: const Text('Consultar etiquetas QR'),
+                              ),
+                            ]),
+                            page([
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  FilledButton(
+                                    onPressed: locked
+                                        ? null
+                                        : () => _form('ingreso', data),
+                                    child: const Text('Ingresar lote'),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: locked
+                                        ? null
+                                        : () => _form('ubicacion', data),
+                                    child: const Text('Crear ubicación'),
+                                  ),
+                                ],
+                              ),
+                              if (lots.isEmpty)
+                                const ListTile(
+                                  title: Text('Sin lotes en esta sucursal'),
+                                ),
+                              for (final l in lots)
+                                Card(
+                                  child: ExpansionTile(
+                                    title: Text(
+                                      '${productName(l['id_producto'])} · ${l['numero_lote']}',
+                                    ),
+                                    subtitle: Text(
+                                      '${l['cantidad'] ?? 'Cantidad por verificar'} ${products.where((p) => p['id'] == l['id_producto']).firstOrNull?['unidad_base'] ?? ''} · ${locationName(l['id_estanteria'])}',
+                                    ),
+                                    children: [
+                                      ListTile(
+                                        title: Text(
+                                          'Proveedor: ${l['proveedor'] ?? 'Por verificar'}',
+                                        ),
+                                        subtitle: Text(
+                                          'Vencimiento: ${l['fecha_vencimiento'] ?? 'No aplica / por verificar'}\n${l['especificaciones'] ?? ''}\n${l['condiciones_almacenamiento'] ?? ''}',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ]),
+                            page([
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  FilledButton(
+                                    onPressed: locked
+                                        ? null
+                                        : () => _form('salida', data),
+                                    child: const Text('Registrar salida'),
+                                  ),
+                                  OutlinedButton(
+                                    onPressed: locked
+                                        ? null
+                                        : () => _form('traslado', data),
+                                    child: const Text('Trasladar lote'),
+                                  ),
+                                ],
+                              ),
+                              const Text(
+                                'Las operaciones futuras se guardan pendientes y se ejecutan al confirmar. No reservan cantidades.',
+                              ),
+                              for (final m in List<Map<String, dynamic>>.from(
+                                data['movimientos'],
+                              ))
+                                Card(
+                                  child: ListTile(
+                                    title: Text(
+                                      '${m['tipo']} · ${m['cantidad']} · ${m['estado']}',
+                                    ),
+                                    subtitle: Text(
+                                      '${productName(lots.where((l) => l['id'] == m['lote_id']).firstOrNull?['id_producto'])}\n${_dateLabel(m['fecha_operacion'])}\n${locationName(m['origen_id'])} → ${locationName(m['destino_id'])}\n${m['motivo']}\n${m['especificaciones'] ?? ''}',
+                                    ),
+                                    trailing: m['estado'] == 'pendiente'
+                                        ? Wrap(
+                                            children: [
+                                              IconButton(
+                                                tooltip: 'Ejecutar operación',
+                                                onPressed: locked
+                                                    ? null
+                                                    : () => _execute(m),
+                                                icon: const Icon(
+                                                  Icons.play_arrow,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Cancelar operación',
+                                                onPressed: locked
+                                                    ? null
+                                                    : () => _execute(
+                                                        m,
+                                                        cancel: true,
+                                                      ),
+                                                icon: const Icon(Icons.close),
+                                              ),
+                                            ],
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                            ]),
+                          ],
+                        );
+                      },
+                    ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -748,7 +760,8 @@ class _WarehouseFormState extends State<_WarehouseForm> {
                     'Al guardar se actualiza el inventario si la fecha ya llegó. Una fecha futura deja la operación pendiente de ejecución.',
                   ),
                 ],
-                if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
+                if (_error != null)
+                  Text(_error!, style: AppTheme.styles(context).qrErrorText),
               ],
             ),
           ),

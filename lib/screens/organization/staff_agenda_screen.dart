@@ -3,6 +3,8 @@
 /// STATUS: READY
 library;
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../config/theme.dart';
@@ -139,7 +141,8 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
     onChanged: changed,
   );
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ApplicationScaffold(
+    module: AppModule.organization,
     appBar: AppBar(
       title: const Text(
         'Registro y agenda administrativa',
@@ -162,9 +165,9 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
                       [
                             Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.calendar_month_rounded,
-                                  color: AppTheme.primary,
+                                  color: AppTheme.colors(context).primary,
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -219,12 +222,12 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
                             ),
                             if (ctx.rol == 'secretaria') ...[
                               const Divider(),
-                              const Text(
+                              Text(
                                 'AGENDA',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: AppTheme.textSecondary,
+                                  color: AppTheme.colors(context).textSecondary,
                                 ),
                               ),
                               select('Paciente asignado', patient, {

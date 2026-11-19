@@ -194,9 +194,15 @@ class _ConsultationTemplateEditorState
                   icon: const Icon(Icons.delete_outline),
                 ),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  TextButton.icon(
+                    onPressed: () => _edit(i),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text('Editar campo'),
+                  ),
                   IconButton(
                     tooltip: 'Subir campo',
                     onPressed: i == 0 ? null : () => _move(i, i - 1),
@@ -220,7 +226,10 @@ class _ConsultationTemplateEditorState
         label: const Text('Agregar campo'),
       ),
       const SizedBox(height: 16),
-      const Text('Vista previa · los datos de prueba no se guardan'),
+      Text(
+        'Vista previa · los datos de prueba no se guardan',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
       DynamicSpecialtySection(
         key: ValueKey(revision),
         definition: {'fields': fields},

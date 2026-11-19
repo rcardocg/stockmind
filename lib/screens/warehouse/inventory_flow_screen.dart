@@ -6,6 +6,8 @@
 /// ═════════════════════════════════════════════
 library;
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,6 +17,7 @@ import '../../widgets/inventory_qr_reader.dart';
 import '../../repositories/organization_repository.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../models/inventory_item_model.dart';
 import '../../models/shelf_model.dart';
 import '../../providers/inventory_flow_provider.dart';
@@ -417,9 +420,9 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: AppTheme.sectionTitle),
+          Text(title, style: AppTheme.styles(context).sectionTitle),
           const SizedBox(height: 4),
-          Text(description, style: AppTheme.supportingText),
+          Text(description, style: AppTheme.styles(context).supportingText),
         ],
       ),
     ),
@@ -1070,7 +1073,8 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
   @override
   Widget build(BuildContext context) {
     if (ref.watch(inventoryConsultationOnlyProvider)) {
-      return Scaffold(
+      return ApplicationScaffold(
+        module: AppModule.warehouse,
         appBar: AppBar(title: const Text('Almacén')),
         body: const SingleChildScrollView(
           padding: AppTheme.pagePadding,
@@ -1086,7 +1090,8 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
     return DefaultTabController(
       length: 5,
       initialIndex: widget.initialTab,
-      child: Scaffold(
+      child: ApplicationScaffold(
+        module: AppModule.warehouse,
         // Inputs live in dialogs, which handle keyboard insets themselves.
         // Keep the background tab headers from overflowing behind those dialogs.
         resizeToAvoidBottomInset: false,
@@ -1103,31 +1108,36 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
             ],
           ),
         ),
-        body: Column(
-          children: [
-            if (_busy) const LinearProgressIndicator(),
-            if (_error != null)
-              Padding(
-                padding: AppTheme.pagePadding,
-                child: Text(_error!, style: AppTheme.qrErrorText),
+        body: ClinicalContent(
+          child: Column(
+            children: [
+              if (_busy) const LinearProgressIndicator(),
+              if (_error != null)
+                Padding(
+                  padding: AppTheme.pagePadding,
+                  child: Text(
+                    _error!,
+                    style: AppTheme.styles(context).qrErrorText,
+                  ),
+                ),
+              if (_pending != null && !_busy)
+                TextButton(
+                  onPressed: _retry,
+                  child: const Text('Reintentar la misma operación'),
+                ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _receipts(),
+                    _storage(),
+                    _transfers(),
+                    _history(),
+                    _replenishment(),
+                  ],
+                ),
               ),
-            if (_pending != null && !_busy)
-              TextButton(
-                onPressed: _retry,
-                child: const Text('Reintentar la misma operación'),
-              ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _receipts(),
-                  _storage(),
-                  _transfers(),
-                  _history(),
-                  _replenishment(),
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1295,7 +1305,8 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
               icon: const Icon(Icons.add),
               label: const Text('Agregar producto / equipo individual'),
             ),
-            if (_error != null) Text(_error!, style: AppTheme.qrErrorText),
+            if (_error != null)
+              Text(_error!, style: AppTheme.styles(context).qrErrorText),
             ExpansionTile(
               initiallyExpanded: (num.tryParse(_shared.text) ?? 0) > 0,
               title: const Text('Costos compartidos (si aplica)'),
@@ -1487,7 +1498,7 @@ class _ReceiptLineDialogState extends ConsumerState<_ReceiptLineDialog> {
                   label: const Text('Escanear producto, lote o ubicación'),
                 ),
               if (_qrError != null)
-                Text(_qrError!, style: AppTheme.qrErrorText),
+                Text(_qrError!, style: AppTheme.styles(context).qrErrorText),
               DropdownButtonFormField<String>(
                 key: ValueKey('product-$_product'),
                 initialValue: _product,
@@ -1863,9 +1874,13 @@ class _OutgoingDialogState extends ConsumerState<_OutgoingDialog> {
                 icon: const Icon(Icons.qr_code_scanner),
                 label: const Text('Escanear estantería destino'),
               ),
-            if (_qrError != null) Text(_qrError!, style: AppTheme.qrErrorText),
+            if (_qrError != null)
+              Text(_qrError!, style: AppTheme.styles(context).qrErrorText),
             if (_quantityError != null)
-              Text(_quantityError!, style: AppTheme.qrErrorText),
+              Text(
+                _quantityError!,
+                style: AppTheme.styles(context).qrErrorText,
+              ),
             DropdownButtonFormField<String>(
               key: ValueKey('$_product-$_origin-$_type-$_lotId'),
               initialValue: _existence,

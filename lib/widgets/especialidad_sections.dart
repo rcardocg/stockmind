@@ -170,20 +170,23 @@ class EmergenciaExtraSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
           Icon(
             Icons.info_outline_rounded,
             size: 20,
-            color: AppTheme.textSecondary,
+            color: AppTheme.colors(context).textSecondary,
           ),
           SizedBox(width: 10),
           Expanded(
             child: Text(
               'Emergencia usa el formato general + triaje. Aquí irán sus campos propios (prioridad, Manchester).',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                color: AppTheme.colors(context).textSecondary,
+              ),
             ),
           ),
         ],

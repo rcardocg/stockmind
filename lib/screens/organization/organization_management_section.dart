@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../repositories/organization_repository.dart';
+import '../../config/theme.dart';
+import '../../widgets/warehouse_bento.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../widgets/organization_form_dialog.dart';
 import 'organization_forms_screen.dart';
 
@@ -14,8 +17,16 @@ class OrganizationManagementSection extends StatefulWidget {
     this.clinicEnabled = true,
     this.onChanged,
     this.onDoctorAssigned,
+    this.staffActions = const [],
+    this.settingsActions = const [],
+    this.clinicalActions = const [],
+    this.sites = const [],
+    this.showSites = false,
   });
 
+  final List<Widget> staffActions, settingsActions, clinicalActions;
+  final List<Map<String, dynamic>> sites;
+  final bool showSites;
   final String empresaId;
   final String? sucursalId;
   final bool enabled, clinical, clinicEnabled;
@@ -470,78 +481,165 @@ class _OrganizationManagementSectionState
     }
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.local_hospital_rounded),
-          title: Text(
-            widget.clinical ? 'Registrar nueva clínica' : 'Crear sucursal',
-          ),
-          subtitle: Text(
-            widget.clinical
-                ? 'Crear una clínica con sus datos generales'
-                : 'Registrar una sede de la empresa',
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: busy || !widget.enabled ? null : () => _createSite('clinica'),
-        ),
-      ),
-      if (widget.clinical)
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.person_add_rounded),
-            title: const Text('Registrar personal'),
-            subtitle: const Text('Asignar personal a una clínica existente'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: busy || !widget.enabled ? null : _registerStaff,
-          ),
-        ),
-      if (widget.clinical)
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.medical_services_outlined),
-            title: const Text('Atender como médico'),
-            subtitle: Text(
-              widget.clinicEnabled
-                  ? 'Asignarme a una clínica y sus especialidades con mi cuenta actual'
-                  : 'El módulo clínico todavía no está disponible',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: busy || !widget.enabled || !widget.clinicEnabled
-                ? null
-                : () => _registerStaff(registerSelf: true),
-          ),
-        ),
-      if (widget.clinical)
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.edit_document),
-            title: const Text('Formularios por especialidad'),
-            subtitle: const Text(
-              'Editar campos y publicar nuevas versiones por clínica',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: busy || !widget.enabled || !widget.clinicEnabled
-                ? null
-                : _editForms,
-          ),
-        ),
-      Card(
-        child: ListTile(
-          leading: const Icon(Icons.warehouse_rounded),
-          title: const Text('Registrar bodega'),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: busy || !widget.enabled ? null : () => _createSite('bodega'),
-        ),
-      ),
-      if (busy) ...[
-        const SizedBox(height: 20),
-        const LinearProgressIndicator(),
-      ],
-      if (message.isNotEmpty) ...[const SizedBox(height: 16), Text(message)],
-    ],
+  Widget _link(String label, IconData icon, VoidCallback? onTap) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    enabled: onTap != null,
+    leading: Icon(
+      icon,
+      color: onTap != null ? AppTheme.colors(context).primary : null,
+    ),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: onTap,
   );
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled && !busy;
+    final sites = WarehouseBentoCard(
+      title: widget.clinical ? 'Clínicas y sucursales' : 'Sucursales',
+      subtitle: 'La estructura de tu organización y sus sedes activas.',
+      accent: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showSites && widget.sites.isEmpty)
+            const Text('Todavía no hay clínicas o sucursales activas.'),
+          for (final site in widget.sites.where((s) => widget.showSites))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppTheme.spaceSM),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.apartment_rounded),
+                title: Text('${site['nombre'] ?? ''}'),
+                subtitle: Text('${site['codigo'] ?? ''}'),
+              ),
+            ),
+          _link(
+            widget.clinical ? 'Registrar nueva clínica' : 'Crear sucursal',
+            Icons.add_business_outlined,
+            enabled ? () => _createSite('clinica') : null,
+          ),
+        ],
+      ),
+    );
+    final staff = WarehouseBentoCard(
+      title: 'Personal y membresías',
+      subtitle: 'Altas, invitaciones y acceso del equipo.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.clinical)
+            _link(
+              'Registrar personal',
+              Icons.person_add_outlined,
+              enabled ? _registerStaff : null,
+            ),
+          ...widget.staffActions,
+        ],
+      ),
+    );
+    final warehouse = WarehouseBentoCard(
+      title: 'Bodegas',
+      subtitle: 'Sedes destinadas al almacenamiento de tu empresa.',
+      child: _link(
+        'Registrar bodega',
+        Icons.warehouse_outlined,
+        enabled ? () => _createSite('bodega') : null,
+      ),
+    );
+    final settings = WarehouseBentoCard(
+      title: 'Configuración empresarial',
+      subtitle: 'Herramientas administrativas según tu autorización.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.clinical)
+            _link(
+              'Formularios por especialidad',
+              Icons.edit_document,
+              enabled && widget.clinicEnabled ? _editForms : null,
+            ),
+          ...widget.settingsActions,
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Gestión de organización',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: AppTheme.spaceMD),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            if (constraints.maxWidth < 820 * scale) {
+              return AdaptiveClinicalPanels(
+                minPanelWidth: 300,
+                children: [sites, staff, warehouse, settings],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    children: [
+                      sites,
+                      const SizedBox(height: AppTheme.spaceMD),
+                      settings,
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppTheme.spaceMD),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    children: [
+                      staff,
+                      const SizedBox(height: AppTheme.spaceMD),
+                      warehouse,
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        if (widget.clinical) ...[
+          const SizedBox(height: AppTheme.spaceMD),
+          WarehouseBentoCard(
+            title: 'Módulo Clínico',
+            subtitle: widget.clinicEnabled
+                ? 'Acceso contextual a la atención y la agenda autorizadas.'
+                : 'El módulo clínico todavía no está disponible.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _link(
+                  'Atender como médico',
+                  Icons.medical_services_outlined,
+                  enabled && widget.clinicEnabled
+                      ? () => _registerStaff(registerSelf: true)
+                      : null,
+                ),
+                ...widget.clinicalActions,
+              ],
+            ),
+          ),
+        ],
+        if (busy) ...[
+          const SizedBox(height: AppTheme.spaceMD),
+          const LinearProgressIndicator(),
+        ],
+        if (message.isNotEmpty) ...[
+          const SizedBox(height: AppTheme.spaceMD),
+          Semantics(liveRegion: true, child: Text(message)),
+        ],
+      ],
+    );
+  }
 }

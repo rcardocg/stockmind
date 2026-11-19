@@ -170,7 +170,12 @@ void main() {
     await tester.scrollUntilVisible(
       finder,
       250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(Form).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
   }
@@ -302,10 +307,32 @@ void main() {
       );
       await show(tester, reason);
       await tester.enterText(reason, 'Valoración pediátrica');
+      final proposed = find.text('Proponer hora * (sin confirmar)');
+      await show(tester, proposed);
+      await tester.tap(proposed);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.keyboard_outlined));
+      await tester.pumpAndSettle();
+      final timeFields = find.descendant(
+        of: find.byType(TimePickerDialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(timeFields.at(0), '11');
+      await tester.enterText(timeFields.at(1), '00');
+      if (find.text('AM').evaluate().isNotEmpty) {
+        await tester.tap(find.text('AM'));
+      }
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
       await show(tester, find.text('Finalizar y Registrar Atención'));
       await tester.tap(find.text('Finalizar y Registrar Atención'));
       await tester.pumpAndSettle();
       expect(repository.saved!.derivadoAEspecialidadId, 'peds');
+      expect(
+        repository.saved!.referenciaDestino!['hora_propuesta'],
+        '11:00:00',
+      );
       expect(
         repository.saved!.referenciaDestino!['medico_usuario_id'],
         'receiver',

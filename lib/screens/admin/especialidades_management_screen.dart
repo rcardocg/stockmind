@@ -4,6 +4,8 @@
 /// STATUS: READY
 /// ═════════════════════════════════════════════
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -102,8 +104,10 @@ class _EspecialidadesManagementScreenState
                     const SizedBox(height: 12),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Es emergencia',
-                          style: TextStyle(fontSize: 14)),
+                      title: const Text(
+                        'Es emergencia',
+                        style: TextStyle(fontSize: 14),
+                      ),
                       subtitle: const Text(
                         'Marca la especialidad que atiende urgencias.',
                         style: TextStyle(fontSize: 12),
@@ -122,11 +126,14 @@ class _EspecialidadesManagementScreenState
                 FilledButton.icon(
                   onPressed: isSaving ? null : submit,
                   icon: isSaving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
+                            strokeWidth: 2,
+                            color: Theme.of(context).colorScheme.onPrimary,
+                          ),
+                        )
                       : const Icon(Icons.save_rounded, size: 18),
                   label: Text(existing == null ? 'Crear' : 'Guardar'),
                 ),
@@ -142,10 +149,12 @@ class _EspecialidadesManagementScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppTheme.success,
-            content: Text(existing == null
-                ? 'Especialidad creada correctamente'
-                : 'Especialidad actualizada correctamente'),
+            backgroundColor: AppTheme.colors(context).success,
+            content: Text(
+              existing == null
+                  ? 'Especialidad creada correctamente'
+                  : 'Especialidad actualizada correctamente',
+            ),
           ),
         );
       }
@@ -166,7 +175,9 @@ class _EspecialidadesManagementScreenState
             child: const Text('Cancelar'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Eliminar'),
           ),
@@ -180,9 +191,8 @@ class _EspecialidadesManagementScreenState
     } catch (e) {
       AppLogger.error('ERROR_DELETE_ESPECIALIDAD', e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo eliminar: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('No se pudo eliminar: $e')));
       }
     }
   }
@@ -191,7 +201,8 @@ class _EspecialidadesManagementScreenState
   Widget build(BuildContext context) {
     final espAsync = ref.watch(especialidadesProvider);
 
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.organization,
       appBar: const CustomAppBar(
         title: 'Gestión de Especialidades',
         role: UserRole.ADMIN,
@@ -208,8 +219,10 @@ class _EspecialidadesManagementScreenState
           error: (e, _) => Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('Error al cargar especialidades:\n$e',
-                  textAlign: TextAlign.center),
+              child: Text(
+                'Error al cargar especialidades:\n$e',
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
           data: (lista) {
@@ -234,23 +247,27 @@ class _EspecialidadesManagementScreenState
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: e.esEmergencia
-                          ? AppTheme.errorSoft
-                          : AppTheme.primarySoft,
+                          ? AppTheme.colors(context).errorSoft
+                          : AppTheme.colors(context).primarySoft,
                       foregroundColor: e.esEmergencia
-                          ? AppTheme.error
-                          : AppTheme.primary,
-                      child: Icon(e.esEmergencia
-                          ? Icons.emergency_rounded
-                          : Icons.medical_services_rounded),
+                          ? AppTheme.colors(context).error
+                          : AppTheme.colors(context).primary,
+                      child: Icon(
+                        e.esEmergencia
+                            ? Icons.emergency_rounded
+                            : Icons.medical_services_rounded,
+                      ),
                     ),
-                    title: Text(e.nombre,
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                    title: Text(
+                      e.nombre,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     subtitle: Text(
                       e.esEmergencia
                           ? 'Emergencia · ${e.isGinecologia ? "Gine/Obst" : "General"}'
                           : (e.isGinecologia
-                              ? 'Ginecología / Obstetricia'
-                              : 'Consulta general'),
+                                ? 'Ginecología / Obstetricia'
+                                : 'Consulta general'),
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: Row(
@@ -258,14 +275,16 @@ class _EspecialidadesManagementScreenState
                       children: [
                         IconButton(
                           icon: const Icon(Icons.edit_outlined, size: 20),
-                          color: AppTheme.primary,
+                          color: AppTheme.colors(context).primary,
                           tooltip: 'Editar',
                           onPressed: () => _showForm(existing: e),
                         ),
                         IconButton(
-                          icon:
-                              const Icon(Icons.delete_outline_rounded, size: 20),
-                          color: AppTheme.error,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                          ),
+                          color: AppTheme.colors(context).error,
                           tooltip: 'Eliminar',
                           onPressed: () => _confirmDelete(e),
                         ),

@@ -40,8 +40,7 @@ void main() {
       ),
     );
     expect(find.textContaining('Placeholder'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Abrir almacén'), 200);
-    await tester.tap(find.text('Abrir almacén'));
+    await tester.tap(find.text('Almacén'));
     await tester.pumpAndSettle();
     expect(find.text('Destino almacén'), findsOneWidget);
     expect(tester.takeException(), isNull);

@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+
 import '../config/theme.dart';
 import '../models/appointment_model.dart';
 
@@ -34,19 +35,19 @@ class AppointmentCard extends StatelessWidget {
     this.onCancelar,
   });
 
-  Color _statusColor(String estado) {
+  Color _statusColor(BuildContext context, String estado) {
     switch (estado) {
       case 'triaje':
-        return AppTheme.info;
+        return AppTheme.colors(context).info;
       case 'en_atencion':
-        return AppTheme.brandPurple;
+        return AppTheme.colors(context).brandPurple;
       case 'atendida':
-        return AppTheme.success;
+        return AppTheme.colors(context).success;
       case 'cancelada':
-        return AppTheme.error;
+        return AppTheme.colors(context).error;
       case 'pendiente':
       default:
-        return AppTheme.pending;
+        return AppTheme.colors(context).pending;
     }
   }
 
@@ -68,22 +69,21 @@ class AppointmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(appointment.estado);
+    final statusColor = _statusColor(context, appointment.estado);
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         side: BorderSide(
           color: appointment.isEnAtencion
-              ? AppTheme.brandPurple
-              : AppTheme.borderSubtle,
+              ? AppTheme.colors(context).brandPurple
+              : AppTheme.colors(context).borderSubtle,
           width: appointment.isEnAtencion ? 1.6 : 1,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -97,14 +97,19 @@ class AppointmentCard extends StatelessWidget {
                   Expanded(
                     child: Row(
                       children: [
-                        const Icon(Icons.person_outline_rounded,
-                            size: 18, color: AppTheme.primary),
+                        Icon(
+                          Icons.person_outline_rounded,
+                          size: 18,
+                          color: AppTheme.colors(context).primary,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             patientName ?? 'Paciente: ${appointment.patientId}',
-                            style: const TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 15),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -113,13 +118,13 @@ class AppointmentCard extends StatelessWidget {
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: statusColor.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: statusColor.withOpacity(0.4),
-                      ),
+                      border: Border.all(color: statusColor.withOpacity(0.4)),
                     ),
                     child: Text(
                       _statusLabel(appointment.estado),
@@ -134,38 +139,53 @@ class AppointmentCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               // Datos de fecha, hora y especialidad
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 8,
                 children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 15, color: AppTheme.textSecondary),
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 15,
+                    color: AppTheme.colors(context).textSecondary,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     '${appointment.fechaCita.day}/${appointment.fechaCita.month}/${appointment.fechaCita.year}',
-                    style: const TextStyle(
-                        fontSize: 13, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.colors(context).textSecondary,
+                    ),
                   ),
                   const SizedBox(width: 14),
-                  const Icon(Icons.schedule_rounded,
-                      size: 15, color: AppTheme.textSecondary),
+                  Icon(
+                    Icons.schedule_rounded,
+                    size: 15,
+                    color: AppTheme.colors(context).textSecondary,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     appointment.horaCita.length >= 5
                         ? appointment.horaCita.substring(0, 5)
                         : appointment.horaCita,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppTheme.textSecondary),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppTheme.colors(context).textSecondary,
+                    ),
                   ),
                   if (especialidadNombre != null) ...[
                     const SizedBox(width: 14),
-                    const Icon(Icons.medical_services_outlined,
-                        size: 15, color: AppTheme.textSecondary),
+                    Icon(
+                      Icons.medical_services_outlined,
+                      size: 15,
+                      color: AppTheme.colors(context).textSecondary,
+                    ),
                     const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        especialidadNombre!,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 13, color: AppTheme.textSecondary),
+                    Text(
+                      especialidadNombre!,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.colors(context).textSecondary,
                       ),
                     ),
                   ],
@@ -176,21 +196,25 @@ class AppointmentCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   'Motivo: ${appointment.motivo}',
-                  style: const TextStyle(
-                      fontSize: 12, fontStyle: FontStyle.italic),
+                  style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic),
                 ),
               ],
               if (appointment.consultaId != null) ...[
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(Icons.check_circle_outline_rounded,
-                        size: 14, color: AppTheme.success),
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 14,
+                      color: AppTheme.colors(context).success,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       'Consulta vinculada: #${appointment.consultaId!.substring(0, 8)}',
-                      style: const TextStyle(
-                          fontSize: 11, color: AppTheme.success),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppTheme.colors(context).success,
+                      ),
                     ),
                   ],
                 ),
@@ -198,21 +222,24 @@ class AppointmentCard extends StatelessWidget {
               // Botones de acción según el ciclo de vida
               if (appointment.estado != 'atendida' &&
                   appointment.estado != 'cancelada') ...[
-                const Divider(height: 20, color: AppTheme.borderSubtle),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Divider(
+                  height: 20,
+                  color: AppTheme.colors(context).borderSubtle,
+                ),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
                     if (onCancelar != null)
                       TextButton(
                         onPressed: onCancelar,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.textMuted,
+                          foregroundColor: AppTheme.colors(context).textMuted,
                           visualDensity: VisualDensity.compact,
                         ),
-                        child: const Text('Cancelar',
-                            style: TextStyle(fontSize: 12)),
+                        child: Text('Cancelar', style: TextStyle(fontSize: 12)),
                       ),
-                    const Spacer(),
                     if (appointment.estado == 'pendiente' &&
                         onRegistrarTriaje != null)
                       FilledButton.tonalIcon(
@@ -220,30 +247,30 @@ class AppointmentCard extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                         ),
-                        icon: const Icon(Icons.monitor_heart_outlined, size: 16),
-                        label: const Text('Llegó / Triaje',
-                            style: TextStyle(fontSize: 12)),
+                        icon: Icon(Icons.monitor_heart_outlined, size: 16),
+                        label: Text(
+                          'Llegó / Triaje',
+                          style: TextStyle(fontSize: 12),
+                        ),
                       ),
                     if ((appointment.estado == 'triaje' ||
                             appointment.estado == 'en_atencion' ||
                             appointment.estado == 'pendiente') &&
                         onIniciarConsulta != null) ...[
-                      const SizedBox(width: 8),
                       FilledButton.icon(
                         onPressed: onIniciarConsulta,
                         style: FilledButton.styleFrom(
                           backgroundColor: appointment.estado == 'en_atencion'
-                              ? AppTheme.brandPurple
-                              : AppTheme.primary,
+                              ? AppTheme.colors(context).brandPurple
+                              : AppTheme.colors(context).primary,
                           visualDensity: VisualDensity.compact,
                         ),
-                        icon: const Icon(Icons.medical_information_rounded,
-                            size: 16),
+                        icon: Icon(Icons.medical_information_rounded, size: 16),
                         label: Text(
                           appointment.estado == 'en_atencion'
                               ? 'Continuar Consulta'
                               : 'Atender Consulta',
-                          style: const TextStyle(fontSize: 12),
+                          style: TextStyle(fontSize: 12),
                         ),
                       ),
                     ],

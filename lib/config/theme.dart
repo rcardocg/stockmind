@@ -171,7 +171,277 @@ class AppTheme {
   // TEMA PRINCIPAL (LIGHT THEME)
   // ─────────────────────────────────────────
   /// Genera la configuración completa de ThemeData para la aplicación.
-  static ThemeData lightTheme() {
+  // Clinical Premium: semantic roles for new/adapted surfaces. Legacy constants
+  // remain stable until their consumers are migrated in the following phases.
+  static const double spaceXS = 4,
+      spaceSM = 8,
+      spaceMD = 16,
+      spaceLG = 24,
+      spaceXL = 32;
+  static const double radiusSM = 10, radiusMD = 16, radiusLG = 24;
+  static const double formMaxWidth = 760;
+  static const Duration motionDuration = Duration(milliseconds: 160);
+
+  /// Semantic presentation roles; legacy constants remain available to screens
+  /// awaiting their explicitly authorized migration.
+  static ({
+    Color primary,
+    Color primarySoft,
+    Color secondary,
+    Color secondarySoft,
+    Color brandPurple,
+    Color info,
+    Color success,
+    Color successSoft,
+    Color warning,
+    Color warningSoft,
+    Color pending,
+    Color error,
+    Color errorSoft,
+    Color background,
+    Color surface,
+    Color surfaceSecondary,
+    Color borderSubtle,
+    Color textPrimary,
+    Color textSecondary,
+    Color textMuted,
+    Color textLabel,
+  })
+  colors(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return (
+      primary: scheme.primary,
+      primarySoft: scheme.primaryContainer,
+      secondary: dark ? const Color(0xFF67DDE9) : const Color(0xFF006874),
+      secondarySoft: dark ? const Color(0xFF00363D) : const Color(0xFFD5F7FA),
+      brandPurple: dark ? const Color(0xFFD2B5FF) : const Color(0xFF7139A8),
+      info: dark ? const Color(0xFF67DDE9) : const Color(0xFF006874),
+      success: dark ? const Color(0xFF83D9A1) : const Color(0xFF17643A),
+      successSoft: dark ? const Color(0xFF123D2B) : const Color(0xFFE3F5E9),
+      warning: dark ? const Color(0xFFF1CB82) : const Color(0xFF795000),
+      warningSoft: dark ? const Color(0xFF403115) : const Color(0xFFFFF0CF),
+      pending: dark ? const Color(0xFFF1CB82) : const Color(0xFF795000),
+      error: scheme.error,
+      errorSoft: scheme.errorContainer,
+      background: Theme.of(context).scaffoldBackgroundColor,
+      surface: scheme.surface,
+      surfaceSecondary: scheme.surfaceContainerLow,
+      borderSubtle: scheme.outlineVariant,
+      textPrimary: scheme.onSurface,
+      textSecondary: scheme.onSurfaceVariant,
+      textMuted: scheme.onSurfaceVariant,
+      textLabel: scheme.onSurface,
+    );
+  }
+
+  /// Typography roles retain existing sizes while following the active theme.
+  static ({
+    TextStyle sectionTitle,
+    TextStyle supportingText,
+    TextStyle roleLabel,
+    TextStyle qrErrorText,
+  })
+  styles(BuildContext context) => (
+    sectionTitle: sectionTitle.copyWith(color: colors(context).textPrimary),
+    supportingText: supportingText.copyWith(
+      color: colors(context).textSecondary,
+    ),
+    roleLabel: roleLabel.copyWith(color: colors(context).textSecondary),
+    qrErrorText: qrErrorText.copyWith(color: colors(context).error),
+  );
+
+  static LinearGradient authGradient(BuildContext context) => LinearGradient(
+    colors: [colors(context).background, colors(context).primarySoft],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
+  /// Bento surfaces retain the same semantic palette in every theme.
+  static BoxDecoration bentoDecoration(
+    BuildContext context, {
+    bool accent = false,
+  }) {
+    final palette = colors(context);
+    return BoxDecoration(
+      color: palette.surface,
+      gradient: accent
+          ? LinearGradient(
+              colors: [
+                palette.primarySoft,
+                palette.surface,
+                palette.secondarySoft,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            )
+          : null,
+      borderRadius: BorderRadius.circular(radiusLG),
+      border: Border.all(color: palette.borderSubtle),
+      boxShadow: [
+        BoxShadow(
+          color: Theme.of(context).colorScheme.shadow.withValues(alpha: 0.035),
+          blurRadius: 20,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    );
+  }
+
+  static TextStyle bentoMetricStyle(BuildContext context) =>
+      Theme.of(context).textTheme.headlineLarge!
+          .copyWith(fontWeight: FontWeight.w600, letterSpacing: -1);
+
+  static ThemeData lightTheme() => _premium(Brightness.light);
+  static ThemeData darkTheme() => _premium(Brightness.dark);
+
+  static ThemeData _premium(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: primary,
+          brightness: brightness,
+          primary: dark ? const Color(0xFF93B4FF) : primary,
+          surface: dark ? const Color(0xFF142238) : surface,
+        ).copyWith(
+          primaryContainer: dark ? null : primarySoft,
+          surfaceContainerLowest: dark ? const Color(0xFF0C1626) : Colors.white,
+          surfaceContainerLow: dark
+              ? const Color(0xFF182840)
+              : const Color(0xFFF1F5FB),
+          surfaceContainer: dark
+              ? const Color(0xFF1D304A)
+              : const Color(0xFFEAF0F8),
+          onSurface: dark ? const Color(0xFFE7EDF8) : textPrimary,
+          onSurfaceVariant: dark ? const Color(0xFFB6C4D9) : textSecondary,
+          outline: dark ? const Color(0xFF8194AE) : const Color(0xFF6F8098),
+          outlineVariant: dark ? const Color(0xFF344963) : borderSubtle,
+        );
+    final base = dark
+        ? ThemeData(useMaterial3: true, colorScheme: scheme)
+        : _legacyLightTheme();
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radiusMD),
+      side: BorderSide(color: scheme.outlineVariant),
+    );
+    final text = base.textTheme.apply(
+      bodyColor: scheme.onSurface,
+      displayColor: scheme.onSurface,
+    );
+    return base.copyWith(
+      colorScheme: scheme,
+      scaffoldBackgroundColor: dark ? const Color(0xFF0C1626) : background,
+      textTheme: text,
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+      ),
+      cardTheme: CardThemeData(
+        color: scheme.surface,
+        elevation: 1,
+        shadowColor: scheme.shadow.withValues(alpha: dark ? 0.16 : 0.06),
+        shape: shape,
+        margin: EdgeInsets.zero,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: scheme.surfaceContainerLowest,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: spaceMD,
+          vertical: 14,
+        ),
+        labelStyle: TextStyle(color: scheme.onSurfaceVariant),
+        hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusSM),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusSM),
+          borderSide: BorderSide(color: scheme.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusSM),
+          borderSide: BorderSide(color: scheme.primary, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(radiusSM),
+          borderSide: BorderSide(color: scheme.error),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(radiusSM),
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: scheme.primary,
+          foregroundColor: scheme.onPrimary,
+          minimumSize: const Size(48, 48),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: scheme.primary,
+          minimumSize: const Size(48, 48),
+          side: BorderSide(color: scheme.primary),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: scheme.primary,
+          minimumSize: const Size(48, 48),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: scheme.surface,
+        shape: shape,
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: scheme.surface,
+        selectedItemColor: scheme.primary,
+        unselectedItemColor: scheme.onSurfaceVariant,
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: scheme.primary,
+        unselectedLabelColor: scheme.onSurfaceVariant,
+      ),
+      dividerTheme: DividerThemeData(color: scheme.outlineVariant),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: scheme.inverseSurface,
+        contentTextStyle: TextStyle(color: scheme.onInverseSurface),
+      ),
+      popupMenuTheme: PopupMenuThemeData(color: scheme.surface, shape: shape),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        textStyle: text.bodyLarge,
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(scheme.surface),
+        ),
+      ),
+      datePickerTheme: DatePickerThemeData(backgroundColor: scheme.surface),
+      timePickerTheme: TimePickerThemeData(backgroundColor: scheme.surface),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(scheme.surfaceContainerLow),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: scheme.inverseSurface,
+          borderRadius: BorderRadius.circular(spaceSM),
+        ),
+        textStyle: TextStyle(color: scheme.onInverseSurface),
+      ),
+    );
+  }
+
+  static ThemeData _legacyLightTheme() {
     final colorScheme =
         ColorScheme.fromSeed(
           seedColor: primary,

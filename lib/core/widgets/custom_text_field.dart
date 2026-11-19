@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../config/theme.dart';
 
 class CustomTextField extends StatelessWidget {
@@ -34,10 +35,10 @@ class CustomTextField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 14,
-            color: AppTheme.textLabel,
+            color: AppTheme.colors(context).textLabel,
           ),
         ),
         const SizedBox(height: 8),
@@ -51,7 +52,11 @@ class CustomTextField extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hintText,
             prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, color: AppTheme.textSecondary, size: 20)
+                ? Icon(
+                    prefixIcon,
+                    color: AppTheme.colors(context).textSecondary,
+                    size: 20,
+                  )
                 : null,
             suffixIcon: suffixIcon,
           ),

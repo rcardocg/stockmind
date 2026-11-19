@@ -6,6 +6,8 @@
 /// ═════════════════════════════════════════════
 library;
 
+import '../../widgets/application_scaffold.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -207,7 +209,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) unawaited(_leave());
       },
-      child: Scaffold(
+      child: ApplicationScaffold(
+        module: AppModule.warehouse,
         appBar: AppBar(title: const Text('Leer etiqueta QR')),
         body: SafeArea(
           child: Center(
@@ -222,12 +225,12 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                     widget.expectedType == InventoryQrType.estanteria
                         ? 'Escanea la estantería destino'
                         : 'Escanea un producto, lote o estantería',
-                    style: AppTheme.sectionTitle,
+                    style: AppTheme.styles(context).sectionTitle,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Usa la cámara o introduce el código completo de la etiqueta.',
-                    style: AppTheme.supportingText,
+                    style: AppTheme.styles(context).supportingText,
                   ),
                   const SizedBox(height: 20),
                   if (_supportsCamera && !_showCamera)
@@ -253,12 +256,12 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                               .firstOrNull;
                           if (value != null) _accept(value);
                         },
-                        errorBuilder: (context, error) => const Center(
+                        errorBuilder: (context, error) => Center(
                           child: Padding(
                             padding: AppTheme.sectionPadding,
                             child: Text(
                               'No se pudo abrir la cámara. Revisa los permisos o usa la entrada manual. En web, abre la app con HTTPS o localhost.',
-                              style: AppTheme.supportingText,
+                              style: AppTheme.styles(context).supportingText,
                             ),
                           ),
                         ),
@@ -275,9 +278,9 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                     ),
                   ],
                   if (!_supportsCamera)
-                    const Text(
+                    Text(
                       'En este equipo puedes pegar el código o usar un lector USB que funcione como teclado.',
-                      style: AppTheme.supportingText,
+                      style: AppTheme.styles(context).supportingText,
                     ),
                   const SizedBox(height: 20),
                   TextField(
@@ -296,7 +299,10 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                     const SizedBox(height: 12),
                     Semantics(
                       liveRegion: true,
-                      child: Text(_error!, style: AppTheme.qrErrorText),
+                      child: Text(
+                        _error!,
+                        style: AppTheme.styles(context).qrErrorText,
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),

@@ -41,33 +41,35 @@ class InventoryCard extends StatelessWidget {
 
   String _fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
-  ({Color background, Color foreground, String label}) _expiryInfo() {
+  ({Color background, Color foreground, String label}) _expiryInfo(
+    BuildContext context,
+  ) {
     final exp = nearestExpiry;
     if (exp == null) {
       return (
-        background: AppTheme.surfaceSecondary,
-        foreground: AppTheme.textSecondary,
+        background: AppTheme.colors(context).surfaceSecondary,
+        foreground: AppTheme.colors(context).textSecondary,
         label: 'Sin vencimiento',
       );
     }
     final days = exp.difference(DateTime.now()).inDays;
     if (days < 0) {
       return (
-        background: AppTheme.errorSoft,
-        foreground: AppTheme.error,
+        background: AppTheme.colors(context).errorSoft,
+        foreground: AppTheme.colors(context).error,
         label: 'VENCIDO ${_fmtDate(exp)}',
       );
     }
     if (days <= item.diasAlerta) {
       return (
-        background: AppTheme.warningSoft,
-        foreground: AppTheme.warning,
+        background: AppTheme.colors(context).warningSoft,
+        foreground: AppTheme.colors(context).warning,
         label: 'VENCE EN $days DÍAS',
       );
     }
     return (
-      background: AppTheme.successSoft,
-      foreground: AppTheme.success,
+      background: AppTheme.colors(context).successSoft,
+      foreground: AppTheme.colors(context).success,
       label: 'VENCE ${_fmtDate(exp)}',
     );
   }
@@ -76,11 +78,11 @@ class InventoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final expiry = consultationOnly
         ? (
-            background: AppTheme.surfaceSecondary,
-            foreground: AppTheme.textSecondary,
+            background: AppTheme.colors(context).surfaceSecondary,
+            foreground: AppTheme.colors(context).textSecondary,
             label: 'Vencimiento: consultar lotes',
           )
-        : _expiryInfo();
+        : _expiryInfo(context);
     final subtitle = [
       'SKU: ${item.sku}',
       if (item.categoria != null && item.categoria!.isNotEmpty)
@@ -90,17 +92,17 @@ class InventoryCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: AppTheme.borderSubtle),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMD),
+        side: BorderSide(color: AppTheme.colors(context).borderSubtle),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: AppTheme.primarySoft,
-              foregroundColor: AppTheme.primary,
-              child: const Icon(Icons.inventory_2_rounded),
+              backgroundColor: AppTheme.colors(context).primarySoft,
+              foregroundColor: AppTheme.colors(context).primary,
+              child: Icon(Icons.inventory_2_rounded),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -109,18 +111,18 @@ class InventoryCard extends StatelessWidget {
                 children: [
                   Text(
                     item.displayName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
-                      color: AppTheme.textPrimary,
+                      color: AppTheme.colors(context).textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppTheme.textSecondary,
+                      color: AppTheme.colors(context).textSecondary,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -129,8 +131,8 @@ class InventoryCard extends StatelessWidget {
                     runSpacing: 4,
                     children: [
                       _BadgeChip(
-                        background: AppTheme.primarySoft,
-                        foreground: AppTheme.primary,
+                        background: AppTheme.colors(context).primarySoft,
+                        foreground: AppTheme.colors(context).primary,
                         label: consultationOnly
                             ? 'Existencias no registradas en esta base'
                             : available == null
@@ -150,7 +152,7 @@ class InventoryCard extends StatelessWidget {
             if (onQr != null)
               IconButton(
                 onPressed: onQr,
-                icon: const Icon(Icons.qr_code),
+                icon: Icon(Icons.qr_code),
                 tooltip: 'Ver QR del producto',
               ),
           ],

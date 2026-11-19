@@ -6,6 +6,8 @@
 /// ═════════════════════════════════════════════
 library;
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -185,7 +187,7 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
             'No hay lotes asociados visibles en esta sucursal.',
           InventoryQrType.estanteria =>
             'No hay estanterías registradas en esta sucursal.',
-        }, style: AppTheme.supportingText);
+        }, style: AppTheme.styles(context).supportingText);
       }
       return Text(
         _type == InventoryQrType.producto
@@ -193,7 +195,7 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
             : _type == InventoryQrType.lote
             ? 'No hay lotes registrados. Valida una recepción para generar su etiqueta.'
             : 'No hay estanterías registradas. Crea una en Estanterías para generar su etiqueta.',
-        style: AppTheme.supportingText,
+        style: AppTheme.styles(context).supportingText,
       );
     }
     final selected = records.containsKey(_selectedId) ? _selectedId : null;
@@ -275,7 +277,8 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                 },
               );
 
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.warehouse,
       appBar: AppBar(title: const Text('Etiquetas QR')),
       body: SafeArea(
         child: Center(
@@ -286,14 +289,14 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
             child: ListView(
               padding: AppTheme.pagePadding,
               children: [
-                const Text(
+                Text(
                   'Identifica tu inventario',
-                  style: AppTheme.sectionTitle,
+                  style: AppTheme.styles(context).sectionTitle,
                 ),
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Genera etiquetas para los tipos habilitados o consulta una etiqueta existente.',
-                  style: AppTheme.supportingText,
+                  style: AppTheme.styles(context).supportingText,
                 ),
                 const SizedBox(height: 20),
                 OutlinedButton.icon(
@@ -308,9 +311,9 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Text(
+                        Text(
                           'Generar etiqueta',
-                          style: AppTheme.sectionTitle,
+                          style: AppTheme.styles(context).sectionTitle,
                         ),
                         const SizedBox(height: 16),
                         if (types.isLoading) const LinearProgressIndicator(),
@@ -353,9 +356,10 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                             loading: () => const LinearProgressIndicator(),
                             error: (_, _) => Column(
                               children: [
-                                const Text(
+                                Text(
                                   'No se pudieron cargar los registros.',
-                                  style: AppTheme.supportingText,
+                                  style: AppTheme.styles(context)
+                                      .supportingText,
                                 ),
                                 TextButton.icon(
                                   onPressed: () {
@@ -384,13 +388,16 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                   const SizedBox(height: 16),
                   Semantics(
                     liveRegion: true,
-                    child: Text(_error!, style: AppTheme.qrErrorText),
+                    child: Text(
+                      _error!,
+                      style: AppTheme.styles(context).qrErrorText,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Cada etiqueta conserva el mismo identificador. Escanear consulta datos; cada operación requiere validación y confirmación.',
-                  style: AppTheme.supportingText,
+                  style: AppTheme.styles(context).supportingText,
                 ),
               ],
             ),

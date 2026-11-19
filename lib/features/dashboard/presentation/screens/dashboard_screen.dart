@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:stockmind/config/theme.dart';
+import 'package:stockmind/widgets/clinical_layout.dart';
 import 'package:stockmind/core/routes/app_routes.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -18,7 +19,7 @@ class DashboardScreen extends StatelessWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.error,
+              backgroundColor: AppTheme.colors(context).error,
             ),
             onPressed: () {
               Navigator.of(dialogContext).pop();
@@ -56,9 +57,13 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const Text(
-              'StockMind',
-              style: TextStyle(fontWeight: FontWeight.bold),
+            const Expanded(
+              child: Text(
+                'StockMind',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
             ),
           ],
         ),
@@ -70,7 +75,10 @@ class DashboardScreen extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Cerrar sesión',
-            icon: const Icon(Icons.logout_rounded, color: AppTheme.error),
+            icon: Icon(
+              Icons.logout_rounded,
+              color: AppTheme.colors(context).error,
+            ),
             onPressed: () => _handleLogout(context),
           ),
           const SizedBox(width: 8),
@@ -87,7 +95,7 @@ class DashboardScreen extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
+                  gradient: AppTheme.authGradient(context),
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
@@ -97,13 +105,13 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       '¡Bienvenido a tu panel de control!',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.colors(context).textPrimary,
                         fontSize: 20,
                         fontWeight: FontWeight.bold,
                       ),
@@ -112,7 +120,7 @@ class DashboardScreen extends StatelessWidget {
                     Text(
                       'Has iniciado sesión correctamente. Aquí se desplegará el módulo principal de inventario.',
                       style: TextStyle(
-                        color: AppTheme.borderSubtle,
+                        color: AppTheme.colors(context).textSecondary,
                         fontSize: 14,
                       ),
                     ),
@@ -121,94 +129,79 @@ class DashboardScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              const Text(
+              Text(
                 'Resumen de Inventario',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
+                  color: AppTheme.colors(context).textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
 
               // Métricas rápidas
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final isWide = constraints.maxWidth > 600;
-                  return GridView.count(
-                    crossAxisCount: isWide ? 4 : 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                    childAspectRatio: isWide ? 1.5 : 1.3,
-                    children: const [
-                      _MetricCard(
-                        title: 'Total Items',
-                        value: '1,248',
-                        icon: Icons.category_rounded,
-                        color: AppTheme.primary,
-                      ),
-                      _MetricCard(
-                        title: 'Stock Bajo',
-                        value: '12',
-                        icon: Icons.warning_amber_rounded,
-                        color: AppTheme.error,
-                      ),
-                      _MetricCard(
-                        title: 'Entradas Hoy',
-                        value: '45',
-                        icon: Icons.arrow_downward_rounded,
-                        color: AppTheme.secondary,
-                      ),
-                      _MetricCard(
-                        title: 'Salidas Hoy',
-                        value: '30',
-                        icon: Icons.arrow_upward_rounded,
-                        color: AppTheme.warning,
-                      ),
-                    ],
-                  );
-                },
+              AdaptiveClinicalPanels(
+                minPanelWidth: 200,
+                maxColumns: 4,
+                children: [
+                  _MetricCard(
+                    title: 'Total Items',
+                    value: '1,248',
+                    icon: Icons.category_rounded,
+                    color: AppTheme.colors(context).primary,
+                  ),
+                  _MetricCard(
+                    title: 'Stock Bajo',
+                    value: '12',
+                    icon: Icons.warning_amber_rounded,
+                    color: AppTheme.colors(context).error,
+                  ),
+                  _MetricCard(
+                    title: 'Entradas Hoy',
+                    value: '45',
+                    icon: Icons.arrow_downward_rounded,
+                    color: AppTheme.colors(context).secondary,
+                  ),
+                  _MetricCard(
+                    title: 'Salidas Hoy',
+                    value: '30',
+                    icon: Icons.arrow_upward_rounded,
+                    color: AppTheme.colors(context).warning,
+                  ),
+                ],
               ),
 
               const SizedBox(height: 28),
 
-              const Text(
+              Text(
                 'Acciones Rápidas',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
+                  color: AppTheme.colors(context).textPrimary,
                 ),
               ),
               const SizedBox(height: 14),
 
               // Acciones Rápidas
-              Row(
+              AdaptiveClinicalPanels(
+                minPanelWidth: 200,
+                maxColumns: 3,
                 children: [
-                  Expanded(
-                    child: _QuickActionButton(
-                      icon: Icons.add_box_rounded,
-                      label: 'Nuevo Producto',
-                      onTap: () {},
-                    ),
+                  _QuickActionButton(
+                    icon: Icons.add_box_rounded,
+                    label: 'Nuevo Producto',
+                    onTap: () {},
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _QuickActionButton(
-                      icon: Icons.qr_code_scanner_rounded,
-                      label: 'Escanear',
-                      onTap: () {},
-                    ),
+                  _QuickActionButton(
+                    icon: Icons.qr_code_scanner_rounded,
+                    label: 'Escanear',
+                    onTap: () {},
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _QuickActionButton(
-                      icon: Icons.bar_chart_rounded,
-                      label: 'Reportes',
-                      onTap: () {},
-                    ),
+                  _QuickActionButton(
+                    icon: Icons.bar_chart_rounded,
+                    label: 'Reportes',
+                    onTap: () {},
                   ),
                 ],
               ),
@@ -238,9 +231,9 @@ class _MetricCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: AppTheme.colors(context).surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.borderSubtle),
+        border: Border.all(color: AppTheme.colors(context).borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,17 +252,17 @@ class _MetricCard extends StatelessWidget {
             children: [
               Text(
                 value,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
+                  color: AppTheme.colors(context).textPrimary,
                 ),
               ),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: AppTheme.textSecondary,
+                  color: AppTheme.colors(context).textSecondary,
                 ),
               ),
             ],
@@ -299,21 +292,21 @@ class _QuickActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
-          color: AppTheme.surface,
+          color: AppTheme.colors(context).surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.borderSubtle),
+          border: Border.all(color: AppTheme.colors(context).borderSubtle),
         ),
         child: Column(
           children: [
-            Icon(icon, color: AppTheme.primary, size: 24),
+            Icon(icon, color: AppTheme.colors(context).primary, size: 24),
             const SizedBox(height: 8),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.textLabel,
+                color: AppTheme.colors(context).textLabel,
               ),
             ),
           ],

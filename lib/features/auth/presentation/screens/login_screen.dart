@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:stockmind/config/theme.dart';
+
 import '../widgets/auth_header.dart';
 import '../widgets/login_form.dart';
 
@@ -10,24 +11,30 @@ class LoginScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppTheme.authBackgroundGradient,
-        ),
+        decoration: BoxDecoration(gradient: AppTheme.authGradient(context)),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 24.0,
+                vertical: 24.0,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Card(
                   elevation: 0,
-                  color: AppTheme.surface,
+                  color: AppTheme.colors(context).surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(24),
-                    side: const BorderSide(color: AppTheme.borderSubtle),
+                    side: BorderSide(
+                      color: AppTheme.colors(context).borderSubtle,
+                    ),
                   ),
                   child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 28.0, vertical: 36.0),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 28.0,
+                      vertical: 36.0,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [

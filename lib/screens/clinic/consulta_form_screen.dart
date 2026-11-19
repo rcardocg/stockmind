@@ -5,11 +5,14 @@
 /// NEXT PHASE: Vinculación con catálogo de medicamentos para prescripción electrónica
 /// ═════════════════════════════════════════════
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
+import '../../widgets/clinical_layout.dart';
 import '../../models/appointment_model.dart';
 import '../../models/consulta_model.dart';
 import '../../models/especialidad_tipo.dart';
@@ -21,6 +24,8 @@ import '../../providers/especialidad_provider.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/especialidad_sections.dart';
 import '../../widgets/referral_agenda_section.dart';
+import '../../widgets/transfer_context_card.dart';
+import '../../repositories/referral_repository.dart';
 import '../../repositories/organization_repository.dart';
 
 // ╔════════════════════════╗
@@ -38,6 +43,7 @@ class ConsultaFormParams {
   /// Cuando el módulo entra con scope (gine/emer), la FK queda fijada
   /// y el dropdown se bloquea para no fugar pacientes a otras áreas.
   final bool bloquearEspecialidad;
+  final Map<String, dynamic>? contextoPrevio;
 
   // Signos vitales precargados desde el triaje
   final String? presionArterialInicial;
@@ -56,6 +62,7 @@ class ConsultaFormParams {
     this.isEmergencia = false,
     this.especialidadIdInicial,
     this.bloquearEspecialidad = false,
+    this.contextoPrevio,
     this.ubicacionInicial,
     this.presionArterialInicial,
     this.frecuenciaCardiacaInicial,
@@ -128,6 +135,9 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   bool _crearCitaSeguimiento = true;
   String? _derivadoAEspecialidadId;
   Map<String, dynamic>? _referenceDestination;
+  Map<String, dynamic>? _transferContext;
+  bool _contextLoading = false;
+  String? _contextError;
   bool _esEmergenciaConfirmada = false;
 
   bool get _isEditing => widget.params.consultaOriginal != null;
@@ -137,6 +147,11 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     super.initState();
     final p = widget.params;
     final c = p.consultaOriginal;
+    _transferContext = p.contextoPrevio;
+    if (p.citaOrigen != null && p.contextoPrevio == null && c == null) {
+      _contextLoading = true;
+      Future.microtask(_loadTransferContext);
+    }
 
     _tipoConsulta = c?.tipoConsulta ?? (p.isEmergencia ? 'emergencia' : 'cita');
     _fechaConsulta = c?.fechaConsulta ?? DateTime.now();
@@ -211,6 +226,34 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
       _templateDefinition = c!.plantillaSnapshot;
     } else if (!_isEditing && _selectedEspecialidadId != null) {
       Future.microtask(() => _loadTemplate(_selectedEspecialidadId!));
+    }
+  }
+
+  Future<void> _loadTransferContext() async {
+    final originalContext = ref.read(organizationContextProvider);
+    setState(() {
+      _contextLoading = true;
+      _contextError = null;
+    });
+    try {
+      final data = await ref
+          .read(referralRepositoryProvider)
+          .contextForAppointment(widget.params.citaOrigen!.id);
+      if (mounted &&
+          identical(originalContext, ref.read(organizationContextProvider))) {
+        setState(() {
+          _transferContext = data;
+          _contextLoading = false;
+        });
+      }
+    } catch (error) {
+      if (mounted &&
+          identical(originalContext, ref.read(organizationContextProvider))) {
+        setState(() {
+          _contextError = OrganizationRepository.describeError(error);
+          _contextLoading = false;
+        });
+      }
     }
   }
 
@@ -315,7 +358,12 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
   }
 
   Future<void> _guardarConsulta() async {
-    if (_templateLoading || _templateError != null) return;
+    if (_templateLoading ||
+        _templateError != null ||
+        _contextLoading ||
+        _contextError != null) {
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedEspecialidadId == null || _selectedEspecialidadId!.isEmpty) {
@@ -455,7 +503,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppTheme.success,
+            backgroundColor: AppTheme.colors(context).success,
             content: Text(
               _isEditing
                   ? 'Consulta médica actualizada exitosamente'
@@ -478,11 +526,13 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
       padding: const EdgeInsets.only(top: 20, bottom: 12),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: AppTheme.primary),
+          Icon(icon, size: 20, color: AppTheme.colors(context).primary),
           const SizedBox(width: 8),
-          Text(
-            title,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -506,7 +556,8 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     }
     final bloqueada = widget.params.bloquearEspecialidad || _isEditing;
 
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.clinic,
       appBar: AppBar(
         title: Text(
           _isEditing
@@ -516,602 +567,605 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                     : 'Atención Médica / Consulta'),
         ),
       ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-          children: [
-            // Resumen del paciente
-            Card(
-              color: isEmergencia ? AppTheme.errorSoft : AppTheme.primarySoft,
-              child: Padding(
-                padding: const EdgeInsets.all(14.0),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor: isEmergencia
-                          ? AppTheme.error
-                          : AppTheme.primary,
-                      foregroundColor: Colors.white,
-                      child: Icon(
-                        isEmergencia
-                            ? Icons.emergency_rounded
-                            : Icons.person_rounded,
+      body: ClinicalContent(
+        form: true,
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+            children: [
+              if (_contextLoading) const LinearProgressIndicator(),
+              if (_contextError != null) ...[
+                Text(
+                  'No se pudo cargar el contexto de la cita: $_contextError',
+                ),
+                OutlinedButton(
+                  onPressed: _loadTransferContext,
+                  child: const Text('Reintentar contexto previo'),
+                ),
+              ],
+              if (_transferContext != null)
+                TransferContextCard(data: _transferContext!),
+              // Resumen del paciente
+              Card(
+                color: isEmergencia
+                    ? AppTheme.colors(context).errorSoft
+                    : AppTheme.colors(context).primarySoft,
+                child: Padding(
+                  padding: const EdgeInsets.all(14.0),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: isEmergencia
+                            ? AppTheme.colors(context).error
+                            : AppTheme.colors(context).primary,
+                        foregroundColor: isEmergencia
+                            ? Theme.of(context).colorScheme.onError
+                            : Theme.of(context).colorScheme.onPrimary,
+                        child: Icon(
+                          isEmergencia
+                              ? Icons.emergency_rounded
+                              : Icons.person_rounded,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.params.patient.nombre,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          Text(
-                            'Expediente: ${widget.params.patient.numeroExpediente}'
-                            '${widget.params.patient.tipoSangre != null ? ' · Tipo: ${widget.params.patient.tipoSangre}' : ''}',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                          if (widget.params.citaOrigen != null) ...[
-                            const SizedBox(height: 2),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Text(
-                              'Cita programada vinculada: ${widget.params.citaOrigen!.fechaCita.day}/${widget.params.citaOrigen!.fechaCita.month} ${widget.params.citaOrigen!.horaCita}',
+                              widget.params.patient.nombre,
                               style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.primary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16,
                               ),
                             ),
+                            Text(
+                              'Expediente: ${widget.params.patient.numeroExpediente}'
+                              '${widget.params.patient.tipoSangre != null ? ' · Tipo: ${widget.params.patient.tipoSangre}' : ''}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.colors(context).textSecondary,
+                              ),
+                            ),
+                            if (widget.params.citaOrigen != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Cita programada vinculada: ${widget.params.citaOrigen!.fechaCita.day}/${widget.params.citaOrigen!.fechaCita.month} ${widget.params.citaOrigen!.horaCita}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppTheme.colors(context).primary,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
 
-            // Selección de Especialidad
-            const SizedBox(height: 12),
-            especialidadesAsync.when(
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error al cargar especialidades: $e'),
-              data: (especialidades) {
-                if (_selectedEspecialidadId == null &&
-                    especialidades.isNotEmpty) {
-                  // Si es emergencia, buscar especialidad marcada como tal
-                  final emg = especialidades
-                      .where((e) => e.esEmergencia)
-                      .toList();
-                  if (isEmergencia && emg.isNotEmpty) {
-                    _selectedEspecialidadId = emg.first.id;
-                  } else {
-                    _selectedEspecialidadId = especialidades.first.id;
+              // Selección de Especialidad
+              const SizedBox(height: 12),
+              especialidadesAsync.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (e, _) => Text('Error al cargar especialidades: $e'),
+                data: (especialidades) {
+                  if (_selectedEspecialidadId == null &&
+                      especialidades.isNotEmpty) {
+                    // Si es emergencia, buscar especialidad marcada como tal
+                    final emg = especialidades
+                        .where((e) => e.esEmergencia)
+                        .toList();
+                    if (isEmergencia && emg.isNotEmpty) {
+                      _selectedEspecialidadId = emg.first.id;
+                    } else {
+                      _selectedEspecialidadId = especialidades.first.id;
+                    }
+                    if (!_isEditing) {
+                      Future.microtask(
+                        () => _loadTemplate(_selectedEspecialidadId!),
+                      );
+                    }
                   }
-                  if (!_isEditing) {
-                    Future.microtask(
-                      () => _loadTemplate(_selectedEspecialidadId!),
-                    );
-                  }
-                }
-                return DropdownButtonFormField<String>(
-                  initialValue: _selectedEspecialidadId,
-                  decoration: InputDecoration(
-                    labelText: bloqueada
-                        ? 'Especialidad (fijada por el módulo) *'
-                        : 'Especialidad Médica *',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                  items: especialidades
-                      .map(
-                        (e) => DropdownMenuItem(
-                          value: e.id,
-                          child: Text(e.nombre),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: bloqueada
-                      ? null
-                      : (v) => setState(() {
-                          _selectedEspecialidadId = v;
-                          _templateDefinition = null;
-                          _templateId = null;
-                          _templateVersion = null;
-                          _templateValues.clear();
-                          // Al cambiar de especialidad, colapsar gine si ya no aplica
-                          // (los controllers se conservan pero no se guardan).
-                          final lista =
-                              ref.read(especialidadesProvider).valueOrNull ??
-                              const [];
-                          var sigueGine = false;
-                          for (final e in lista) {
-                            if (e.id == v) {
-                              sigueGine =
-                                  tipoDeEspecialidad(e) ==
-                                  EspecialidadTipo.ginecologia;
-                              break;
+                  return DropdownButtonFormField<String>(
+                    initialValue: _selectedEspecialidadId,
+                    decoration: InputDecoration(
+                      labelText: bloqueada
+                          ? 'Especialidad (fijada por el módulo) *'
+                          : 'Especialidad Médica *',
+                      isDense: true,
+                    ),
+                    items: especialidades
+                        .map(
+                          (e) => DropdownMenuItem(
+                            value: e.id,
+                            child: Text(e.nombre),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: bloqueada
+                        ? null
+                        : (v) => setState(() {
+                            _selectedEspecialidadId = v;
+                            _templateDefinition = null;
+                            _templateId = null;
+                            _templateVersion = null;
+                            _templateValues.clear();
+                            // Al cambiar de especialidad, colapsar gine si ya no aplica
+                            // (los controllers se conservan pero no se guardan).
+                            final lista =
+                                ref.read(especialidadesProvider).valueOrNull ??
+                                const [];
+                            var sigueGine = false;
+                            for (final e in lista) {
+                              if (e.id == v) {
+                                sigueGine =
+                                    tipoDeEspecialidad(e) ==
+                                    EspecialidadTipo.ginecologia;
+                                break;
+                              }
                             }
-                          }
-                          if (!sigueGine) _showGinecologia = false;
-                          if (v != null) _loadTemplate(v);
-                        }),
-                  validator: (v) =>
-                      v == null ? 'Selecciona una especialidad' : null,
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _ubicacionCtrl,
-              decoration: const InputDecoration(
-                labelText:
-                    'Ubicación / Habitación / Cuarto / Cama del Paciente',
-                hintText: 'Ej. Cuarto 204, Cama 3, Box Urgencias A',
-                prefixIcon: Icon(Icons.meeting_room_outlined),
-                border: OutlineInputBorder(),
-                isDense: true,
+                            if (!sigueGine) _showGinecologia = false;
+                            if (v != null) _loadTemplate(v);
+                          }),
+                    validator: (v) =>
+                        v == null ? 'Selecciona una especialidad' : null,
+                  );
+                },
               ),
-            ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _ubicacionCtrl,
+                decoration: const InputDecoration(
+                  labelText:
+                      'Ubicación / Habitación / Cuarto / Cama del Paciente',
+                  hintText: 'Ej. Cuarto 204, Cama 3, Box Urgencias A',
+                  prefixIcon: Icon(Icons.meeting_room_outlined),
+                  isDense: true,
+                ),
+              ),
 
-            // SECCIÓN 1: Signos Vitales / Triaje
-            _sectionHeader(
-              'Signos Vitales y Triaje',
-              Icons.monitor_heart_outlined,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
+              // SECCIÓN 1: Signos Vitales / Triaje
+              _sectionHeader(
+                'Signos Vitales y Triaje',
+                Icons.monitor_heart_outlined,
+              ),
+              AdaptiveClinicalPanels(
+                minPanelWidth: 220,
+                maxColumns: 3,
+                children: [
+                  TextFormField(
                     controller: _paCtrl,
                     decoration: const InputDecoration(
                       labelText: 'P. Arterial (ej. 120/80)',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
+                  TextFormField(
                     controller: _fcCtrl,
                     decoration: const InputDecoration(
                       labelText: 'F. Cardíaca (lpm)',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                     keyboardType: TextInputType.number,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
+                  TextFormField(
                     controller: _tempCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Temp (°C)',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
+                ],
+              ),
+              const SizedBox(height: 10),
+              AdaptiveClinicalPanels(
+                minPanelWidth: 220,
+                maxColumns: 3,
+                children: [
+                  TextFormField(
                     controller: _pesoCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Peso (kg)',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
+                  TextFormField(
                     controller: _altCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Altura (cm)',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _quejaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Motivo de consulta / Queja principal *',
+                  isDense: true,
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _quejaCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Motivo de consulta / Queja principal *',
-                border: OutlineInputBorder(),
-                isDense: true,
+                maxLines: 2,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'La queja principal es obligatoria'
+                    : null,
               ),
-              maxLines: 2,
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'La queja principal es obligatoria'
-                  : null,
-            ),
 
-            // SECCIÓN 2: Anamnesis
-            _sectionHeader(
-              'Antecedentes y Alergias',
-              Icons.history_edu_rounded,
-            ),
-            TextFormField(
-              controller: _antecedentesCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Antecedentes médicos / quirúrgicos',
-                border: OutlineInputBorder(),
-                isDense: true,
+              // SECCIÓN 2: Anamnesis
+              _sectionHeader(
+                'Antecedentes y Alergias',
+                Icons.history_edu_rounded,
               ),
-              maxLines: 2,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
+              TextFormField(
+                controller: _antecedentesCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Antecedentes médicos / quirúrgicos',
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+              const SizedBox(height: 10),
+              AdaptiveClinicalPanels(
+                minPanelWidth: 220,
+                maxColumns: 3,
+                children: [
+                  TextFormField(
                     controller: _alergiasCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Alergias conocidas',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextFormField(
+                  TextFormField(
                     controller: _medicamentosCtrl,
                     decoration: const InputDecoration(
                       labelText: 'Medicamentos actuales',
-                      border: OutlineInputBorder(),
                       isDense: true,
                     ),
                   ),
-                ),
-              ],
-            ),
-
-            // SECCIÓN 3: Diagnóstico y Tratamiento
-            _sectionHeader(
-              'Diagnóstico y Tratamiento',
-              Icons.medical_services_rounded,
-            ),
-            TextFormField(
-              controller: _dxCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Diagnóstico clínico *',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              maxLines: 2,
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'El diagnóstico es obligatorio'
-                  : null,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _ttoCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Tratamiento e indicaciones médicas *',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              maxLines: 3,
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'El tratamiento es obligatorio'
-                  : null,
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _obsCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Observaciones / Notas adicionales',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              maxLines: 2,
-            ),
-
-            if (_templateLoading) const LinearProgressIndicator(),
-            if (_templateError != null) ...[
-              Text('No se pudo cargar el formulario: $_templateError'),
-              TextButton(
-                onPressed: _selectedEspecialidadId == null
-                    ? null
-                    : () => _loadTemplate(_selectedEspecialidadId!),
-                child: const Text('Reintentar cargar formulario'),
-              ),
-            ],
-            // SECCIÓN 4: Slot por Especialidad (enum).
-            // El esqueleto es único; cada tipo monta su sección dedicada.
-            const SizedBox(height: 12),
-            if ((_templateDefinition?['fields'] as List?)?.isNotEmpty ==
-                true) ...[
-              ExpansionTile(
-                initiallyExpanded: true,
-                leading: const Icon(
-                  Icons.description_outlined,
-                  color: AppTheme.primary,
-                ),
-                title: Text(
-                  'Formulario de ${nombreEspSeleccionada ?? 'especialidad'}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                children: [
-                  DynamicSpecialtySection(
-                    key: ValueKey(
-                      '$_selectedEspecialidadId-$_templateId-$_templateVersion',
-                    ),
-                    definition: _templateDefinition!,
-                    values: _templateValues,
-                    onChanged: (key, value) => _templateValues[key] = value,
-                  ),
                 ],
               ),
-            ] else if (_templateDefinition == null &&
-                tipoSel == EspecialidadTipo.ginecologia) ...[
-              ExpansionTile(
-                initiallyExpanded: _showGinecologia,
-                onExpansionChanged: (expanded) =>
-                    setState(() => _showGinecologia = expanded),
-                leading: const Icon(
-                  Icons.pregnant_woman_rounded,
-                  color: AppTheme.primary,
-                ),
-                title: Text(
-                  'Variables de Ginecología / Obstetricia'
-                  '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                children: [
-                  GineExtraSection(
-                    gCtrl: _gCtrl,
-                    pCtrl: _pCtrl,
-                    aCtrl: _aCtrl,
-                    cCtrl: _cCtrl,
-                    urCtrl: _urCtrl,
-                    auCtrl: _auCtrl,
-                    fcfCtrl: _fcfCtrl,
-                    fpp: _fpp,
-                    onPickFpp: _pickFpp,
-                  ),
-                ],
-              ),
-            ] else if (tipoSel == EspecialidadTipo.emergencia) ...[
-              ExpansionTile(
-                initiallyExpanded: _showGinecologia,
-                onExpansionChanged: (expanded) =>
-                    setState(() => _showGinecologia = expanded),
-                leading: const Icon(
-                  Icons.emergency_rounded,
-                  color: AppTheme.error,
-                ),
-                title: Text(
-                  'Variables de Emergencia'
-                  '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                children: const [EmergenciaExtraSection()],
-              ),
-            ] else ...[
-              Card(
-                color: AppTheme.surfaceSecondary,
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
-                        size: 20,
-                        color: AppTheme.textSecondary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          nombreEspSeleccionada != null
-                              ? '"$nombreEspSeleccionada" usa el formato general. Cada especialidad ve solo sus propios campos por FK.'
-                              : 'Esta especialidad usa el formato general.',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
 
-            // SECCIÓN 5: Resultado Clínico (Alta / Seguimiento / Derivación)
-            _sectionHeader(
-              'Resultado de la Atención',
-              Icons.assignment_turned_in_rounded,
-            ),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'alta',
-                  label: Text('Alta'),
-                  icon: Icon(Icons.check_circle_outline),
+              // SECCIÓN 3: Diagnóstico y Tratamiento
+              _sectionHeader(
+                'Diagnóstico y Tratamiento',
+                Icons.medical_services_rounded,
+              ),
+              TextFormField(
+                controller: _dxCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Diagnóstico clínico *',
+                  isDense: true,
                 ),
-                ButtonSegment(
-                  value: 'seguimiento',
-                  label: Text('Seguimiento'),
-                  icon: Icon(Icons.replay_rounded),
+                maxLines: 2,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'El diagnóstico es obligatorio'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _ttoCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tratamiento e indicaciones médicas *',
+                  isDense: true,
                 ),
-                ButtonSegment(
-                  value: 'derivacion',
-                  label: Text('Derivación'),
-                  icon: Icon(Icons.arrow_outward_rounded),
+                maxLines: 3,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'El tratamiento es obligatorio'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _obsCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Observaciones / Notas adicionales',
+                  isDense: true,
+                ),
+                maxLines: 2,
+              ),
+
+              if (_templateLoading) const LinearProgressIndicator(),
+              if (_templateError != null) ...[
+                Text('No se pudo cargar el formulario: $_templateError'),
+                TextButton(
+                  onPressed: _selectedEspecialidadId == null
+                      ? null
+                      : () => _loadTemplate(_selectedEspecialidadId!),
+                  child: const Text('Reintentar cargar formulario'),
                 ),
               ],
-              selected: {_resultado},
-              onSelectionChanged: (newSelection) {
-                setState(() {
-                  _resultado = newSelection.first;
-                  if (!_isEditing) {
-                    _referenceDestination = null;
-                    _derivadoAEspecialidadId = null;
-                  }
-                });
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Opciones específicas según el resultado seleccionado
-            if (_resultado == 'seguimiento') ...[
-              Card(
-                color: AppTheme.surfaceSecondary,
-                child: Padding(
-                  padding: const EdgeInsets.all(14.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Programación de Seguimiento',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      InkWell(
-                        onTap: _pickFechaSeguimiento,
-                        child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Fecha de Seguimiento *',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          child: Text(
-                            _fechaSeguimiento == null
-                                ? 'Toca para seleccionar fecha…'
-                                : '${_fechaSeguimiento!.day}/${_fechaSeguimiento!.month}/${_fechaSeguimiento!.year}',
-                          ),
-                        ),
-                      ),
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          isEmergencia
-                              ? 'Solo registrar fecha de control (sin cita)'
-                              : 'Agendar cita de control automáticamente',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                        subtitle: Text(
-                          isEmergencia
-                              ? 'Emergencia no maneja citas en agenda.'
-                              : 'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        value: isEmergencia ? false : _crearCitaSeguimiento,
-                        onChanged: isEmergencia
-                            ? null
-                            : (v) => setState(
-                                () => _crearCitaSeguimiento = v ?? true,
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ] else if (_resultado == 'derivacion') ...[
-              Card(
-                color: AppTheme.secondarySoft,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: _isEditing
-                      ? Text(
-                          _referenceDestination == null
-                              ? 'Referencia histórica a especialidad: ${espLista.where((e) => e.id == _derivadoAEspecialidadId).firstOrNull?.nombre ?? 'especialidad registrada'}. Para coordinar otra referencia, registre una nueva atención.'
-                              : 'Referencia guardada: ${_referenceDestination!['sucursal_nombre']} · ${_referenceDestination!['especialidad_nombre']} · ${_referenceDestination!['medico_email']} · ${_referenceDestination!['fecha_propuesta']}. Disponibilidad sin confirmar; no se reservó cita.',
-                        )
-                      : ref.watch(developmentRoleProvider) != null
-                      ? const Text(
-                          'La consulta de agenda requiere una sesión y clínica autorizadas.',
-                        )
-                      : ReferralAgendaSection(
-                          onChanged: (value) {
-                            _referenceDestination = value;
-                            _derivadoAEspecialidadId =
-                                value?['especialidad_id'] as String?;
-                          },
-                        ),
-                ),
-              ),
-            ],
-
-            if (_errorMessage.isNotEmpty) ...[
+              // SECCIÓN 4: Slot por Especialidad (enum).
+              // El esqueleto es único; cada tipo monta su sección dedicada.
               const SizedBox(height: 12),
-              Text(
-                _errorMessage,
-                style: const TextStyle(color: AppTheme.error, fontSize: 13),
+              if ((_templateDefinition?['fields'] as List?)?.isNotEmpty ==
+                  true) ...[
+                ExpansionTile(
+                  initiallyExpanded: true,
+                  leading: Icon(
+                    Icons.description_outlined,
+                    color: AppTheme.colors(context).primary,
+                  ),
+                  title: Text(
+                    'Formulario de ${nombreEspSeleccionada ?? 'especialidad'}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  children: [
+                    DynamicSpecialtySection(
+                      key: ValueKey(
+                        '$_selectedEspecialidadId-$_templateId-$_templateVersion',
+                      ),
+                      definition: _templateDefinition!,
+                      values: _templateValues,
+                      onChanged: (key, value) => _templateValues[key] = value,
+                    ),
+                  ],
+                ),
+              ] else if (_templateDefinition == null &&
+                  tipoSel == EspecialidadTipo.ginecologia) ...[
+                ExpansionTile(
+                  initiallyExpanded: _showGinecologia,
+                  onExpansionChanged: (expanded) =>
+                      setState(() => _showGinecologia = expanded),
+                  leading: Icon(
+                    Icons.pregnant_woman_rounded,
+                    color: AppTheme.colors(context).primary,
+                  ),
+                  title: Text(
+                    'Variables de Ginecología / Obstetricia'
+                    '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  children: [
+                    GineExtraSection(
+                      gCtrl: _gCtrl,
+                      pCtrl: _pCtrl,
+                      aCtrl: _aCtrl,
+                      cCtrl: _cCtrl,
+                      urCtrl: _urCtrl,
+                      auCtrl: _auCtrl,
+                      fcfCtrl: _fcfCtrl,
+                      fpp: _fpp,
+                      onPickFpp: _pickFpp,
+                    ),
+                  ],
+                ),
+              ] else if (tipoSel == EspecialidadTipo.emergencia) ...[
+                ExpansionTile(
+                  initiallyExpanded: _showGinecologia,
+                  onExpansionChanged: (expanded) =>
+                      setState(() => _showGinecologia = expanded),
+                  leading: Icon(
+                    Icons.emergency_rounded,
+                    color: AppTheme.colors(context).error,
+                  ),
+                  title: Text(
+                    'Variables de Emergencia'
+                    '${nombreEspSeleccionada != null ? ' · $nombreEspSeleccionada' : ''}',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  children: const [EmergenciaExtraSection()],
+                ),
+              ] else ...[
+                Card(
+                  color: AppTheme.colors(context).surfaceSecondary,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 20,
+                          color: AppTheme.colors(context).textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            nombreEspSeleccionada != null
+                                ? '"$nombreEspSeleccionada" usa el formato general. Cada especialidad ve solo sus propios campos por FK.'
+                                : 'Esta especialidad usa el formato general.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.colors(context).textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              // SECCIÓN 5: Resultado Clínico (Alta / Seguimiento / Derivación)
+              _sectionHeader(
+                'Resultado de la Atención',
+                Icons.assignment_turned_in_rounded,
+              ),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(
+                    value: 'alta',
+                    label: Text('Alta'),
+                    icon: Icon(Icons.check_circle_outline),
+                  ),
+                  ButtonSegment(
+                    value: 'seguimiento',
+                    label: Text('Seguimiento'),
+                    icon: Icon(Icons.replay_rounded),
+                  ),
+                  ButtonSegment(
+                    value: 'derivacion',
+                    label: Text('Derivación'),
+                    icon: Icon(Icons.arrow_outward_rounded),
+                  ),
+                ],
+                selected: {_resultado},
+                onSelectionChanged: (newSelection) {
+                  setState(() {
+                    _resultado = newSelection.first;
+                    if (!_isEditing) {
+                      _referenceDestination = null;
+                      _derivadoAEspecialidadId = null;
+                    }
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Opciones específicas según el resultado seleccionado
+              if (_resultado == 'seguimiento') ...[
+                Card(
+                  color: AppTheme.colors(context).surfaceSecondary,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Programación de Seguimiento',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          onTap: _pickFechaSeguimiento,
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Fecha de Seguimiento *',
+                              isDense: true,
+                            ),
+                            child: Text(
+                              _fechaSeguimiento == null
+                                  ? 'Toca para seleccionar fecha…'
+                                  : '${_fechaSeguimiento!.day}/${_fechaSeguimiento!.month}/${_fechaSeguimiento!.year}',
+                            ),
+                          ),
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            isEmergencia
+                                ? 'Solo registrar fecha de control (sin cita)'
+                                : 'Agendar cita de control automáticamente',
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          subtitle: Text(
+                            isEmergencia
+                                ? 'Emergencia no maneja citas en agenda.'
+                                : 'Crea una nueva cita en la agenda para esa fecha sin duplicar consultas.',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          value: isEmergencia ? false : _crearCitaSeguimiento,
+                          onChanged: isEmergencia
+                              ? null
+                              : (v) => setState(
+                                  () => _crearCitaSeguimiento = v ?? true,
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ] else if (_resultado == 'derivacion') ...[
+                Card(
+                  color: AppTheme.colors(context).secondarySoft,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: _isEditing
+                        ? Text(
+                            _referenceDestination == null
+                                ? 'Referencia histórica a especialidad: ${espLista.where((e) => e.id == _derivadoAEspecialidadId).firstOrNull?.nombre ?? 'especialidad registrada'}. Para coordinar otra referencia, registre una nueva atención.'
+                                : 'Referencia guardada: ${_referenceDestination!['sucursal_nombre']} · ${_referenceDestination!['especialidad_nombre']} · ${_referenceDestination!['medico_email']} · ${_referenceDestination!['fecha_propuesta']}. Disponibilidad sin confirmar; no se reservó cita.',
+                          )
+                        : ref.watch(developmentRoleProvider) != null
+                        ? const Text(
+                            'La consulta de agenda requiere una sesión y clínica autorizadas.',
+                          )
+                        : ReferralAgendaSection(
+                            requireTime: true,
+                            onChanged: (value) {
+                              _referenceDestination = value;
+                              _derivadoAEspecialidadId =
+                                  value?['especialidad_id'] as String?;
+                            },
+                          ),
+                  ),
+                ),
+              ],
+
+              if (_errorMessage.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage,
+                  style: TextStyle(
+                    color: AppTheme.colors(context).error,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed:
+                    _isSaving ||
+                        _templateLoading ||
+                        _templateError != null ||
+                        _contextLoading ||
+                        _contextError != null
+                    ? null
+                    : _guardarConsulta,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  backgroundColor: isEmergencia
+                      ? AppTheme.colors(context).error
+                      : AppTheme.colors(context).primary,
+                ),
+                icon: _isSaving
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: (isEmergencia
+                              ? Theme.of(context).colorScheme.onError
+                              : Theme.of(context).colorScheme.onPrimary),
+                        ),
+                      )
+                    : const Icon(Icons.save_rounded),
+                label: Text(
+                  _isSaving
+                      ? 'Guardando atención…'
+                      : (_isEditing
+                            ? 'Guardar Cambios'
+                            : 'Finalizar y Registrar Atención'),
+                  style: const TextStyle(fontSize: 16),
+                ),
               ),
             ],
-
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _isSaving || _templateLoading || _templateError != null
-                  ? null
-                  : _guardarConsulta,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: isEmergencia
-                    ? AppTheme.error
-                    : AppTheme.primary,
-              ),
-              icon: _isSaving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.save_rounded),
-              label: Text(
-                _isSaving
-                    ? 'Guardando atención…'
-                    : (_isEditing
-                          ? 'Guardar Cambios'
-                          : 'Finalizar y Registrar Atención'),
-                style: const TextStyle(fontSize: 16),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

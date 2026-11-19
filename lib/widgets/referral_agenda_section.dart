@@ -9,10 +9,12 @@ class ReferralAgendaSection extends StatefulWidget {
     super.key,
     required this.onChanged,
     this.repository,
+    this.requireTime = false,
   });
 
   final ValueChanged<Map<String, dynamic>?> onChanged;
   final AppointmentRepository? repository;
+  final bool requireTime;
 
   @override
   State<ReferralAgendaSection> createState() => _ReferralAgendaSectionState();
@@ -54,6 +56,7 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
       occupation == null ||
               loadingOccupation ||
               occupiedStart ||
+              (widget.requireTime && proposedTime == null) ||
               reason.trim().isEmpty
           ? null
           : {
@@ -166,8 +169,10 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
           'Referencia dentro del hospital',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        const Text(
-          'Consulte la ocupación antes de proponer una fecha. Esta referencia no reserva una cita ni transfiere la atención.',
+        Text(
+          widget.requireTime
+              ? 'Solicitud de traspaso. El origen conserva la atención hasta que el receptor acepte y confirme su cita.'
+              : 'Consulte la ocupación antes de proponer una fecha. Esta referencia no reserva una cita ni transfiere la atención.',
         ),
         if (loadingDirectory || loadingOccupation)
           const LinearProgressIndicator(),
@@ -281,7 +286,9 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
             },
             child: Text(
               timeText == null
-                  ? 'Proponer hora (opcional, sin confirmar)'
+                  ? widget.requireTime
+                        ? 'Proponer hora * (sin confirmar)'
+                        : 'Proponer hora (opcional, sin confirmar)'
                   : 'Hora propuesta: $timeText · sin confirmar',
             ),
           ),
@@ -314,6 +321,8 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
           FormField<bool>(
             validator: (_) => occupation == null || loadingOccupation
                 ? 'Consulte la ocupación del receptor antes de guardar'
+                : widget.requireTime && proposedTime == null
+                ? 'Indique una hora para solicitar el traspaso'
                 : occupiedStart
                 ? 'La hora de inicio propuesta está ocupada'
                 : null,

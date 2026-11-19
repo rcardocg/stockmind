@@ -58,62 +58,67 @@ class _TemporaryPasswordScreenState extends State<TemporaryPasswordScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Card(
-          margin: const EdgeInsets.all(24),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(
-                  Icons.password_rounded,
-                  size: 44,
-                  color: AppTheme.primary,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Crea tu contraseña',
-                  textAlign: TextAlign.center,
-                  style: AppTheme.sectionTitle,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'La contraseña entregada por el hospital es temporal.',
-                  textAlign: TextAlign.center,
-                  style: AppTheme.supportingText,
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: password,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Nueva contraseña',
-                    border: OutlineInputBorder(),
+      child: SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Card(
+            margin: const EdgeInsets.all(24),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    Icons.password_rounded,
+                    size: 44,
+                    color: AppTheme.colors(context).primary,
                   ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: confirmation,
-                  obscureText: true,
-                  onSubmitted: (_) => submit(),
-                  decoration: const InputDecoration(
-                    labelText: 'Confirmar contraseña',
-                    border: OutlineInputBorder(),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Crea tu contraseña',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.styles(context).sectionTitle,
                   ),
-                ),
-                if (error.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'La contraseña entregada por el hospital es temporal.',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.styles(context).supportingText,
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: password,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Nueva contraseña',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
                   const SizedBox(height: 12),
-                  Text(error, style: const TextStyle(color: AppTheme.error)),
+                  TextField(
+                    controller: confirmation,
+                    obscureText: true,
+                    onSubmitted: (_) => submit(),
+                    decoration: const InputDecoration(
+                      labelText: 'Confirmar contraseña',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (error.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error,
+                      style: TextStyle(color: AppTheme.colors(context).error),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: busy ? null : submit,
+                    child: Text(busy ? 'Guardando…' : 'Cambiar contraseña'),
+                  ),
                 ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: busy ? null : submit,
-                  child: Text(busy ? 'Guardando…' : 'Cambiar contraseña'),
-                ),
-              ],
+              ),
             ),
           ),
         ),

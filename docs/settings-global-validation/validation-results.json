@@ -1,0 +1,38 @@
+{
+  "mvp_theme_shell": {
+    "passed": 63,
+    "failed": 0
+  },
+  "regression": {
+    "passed": 89,
+    "failed": 7,
+    "same_failures_as_initial": true,
+    "failures": [
+      "/home/rcardocg/Documentos/stockmind/test/profile_routing_test.dart: loads the assigned profile automatically: medico",
+      "/home/rcardocg/Documentos/stockmind/test/profile_routing_test.dart: loads the assigned profile automatically: lector",
+      "/home/rcardocg/Documentos/stockmind/test/profile_routing_test.dart: a doctor with multiple clinics chooses the assigned clinic",
+      "/home/rcardocg/Documentos/stockmind/test/widget_test.dart: Router real: login → organización → inventario → cambio de contexto (360.0)",
+      "/home/rcardocg/Documentos/stockmind/test/widget_test.dart: Router real: login → organización → inventario → cambio de contexto (1280.0)",
+      "/home/rcardocg/Documentos/stockmind/test/widget_test.dart: Router real: login → organización → medico → cambio de contexto (360.0)",
+      "/home/rcardocg/Documentos/stockmind/test/widget_test.dart: Router real: login → organización → medico → cambio de contexto (1280.0)"
+    ]
+  },
+  "analyze": {
+    "errors": 0,
+    "warnings": 0,
+    "informational": 212,
+    "initial_informational": 212
+  },
+  "web_build": "passed",
+  "browser": {
+    "errors": [],
+    "blockedExternalRequests": 0
+  },
+  "viewports": [
+    "1440x900",
+    "1280x800",
+    "768x1024",
+    "390x844"
+  ],
+  "remote_database_modified": false
+}

@@ -5,7 +5,11 @@
 /// NEXT PHASE: Filtros por categoría y acciones editar/despachar en Fase 2
 /// ═════════════════════════════════════════════
 
+import '../../widgets/application_scaffold.dart';
+
 import 'package:flutter/material.dart';
+
+import '../../widgets/clinical_layout.dart';
 
 import '../../models/inventory_qr.dart';
 import 'inventory_qr_screen.dart';
@@ -55,7 +59,8 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
         ? const AsyncData<List<Map<String, dynamic>>>([])
         : ref.watch(inventoryFlowRowsProvider('stock_inventario'));
 
-    return Scaffold(
+    return ApplicationScaffold(
+      module: AppModule.warehouse,
       appBar: const CustomAppBar(
         title: 'Catálogo de Inventario',
         role: UserRole.WAREHOUSE,
@@ -66,29 +71,31 @@ class _InventoryListScreenState extends ConsumerState<InventoryListScreen> {
         tooltip: 'Registrar producto',
         child: const Icon(Icons.add_rounded),
       ),
-      body: inventoryAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Error al cargar el inventario:\n$e',
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ),
-        data: (items) => lotsAsync.when(
+      body: ClinicalContent(
+        child: inventoryAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text(
-                'Error al cargar los lotes:\n$e',
+                'Error al cargar el inventario:\n$e',
                 textAlign: TextAlign.center,
               ),
             ),
           ),
-          data: (lots) => _buildContent(items, lots),
+          data: (items) => lotsAsync.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'Error al cargar los lotes:\n$e',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+            data: (lots) => _buildContent(items, lots),
+          ),
         ),
       ),
     );
