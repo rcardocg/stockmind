@@ -9,6 +9,7 @@ import '../screens/warehouse/simple_warehouse_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/clinic/referrals_screen.dart';
 import '../screens/organization/organization_forms_screen.dart';
+import '../screens/auth/onboarding_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -91,17 +92,15 @@ class AppRouter {
           ),
         );
       }
-      final ctx = OrganizationRepository.current;
+      // Require a valid session for all non-auth routes.
       if (Supabase.instance.client.auth.currentSession == null ||
-          ctx == null ||
-          Supabase
-                  .instance
-                  .client
-                  .auth
-                  .currentUser
-                  ?.appMetadata['must_change_password'] ==
+          Supabase.instance.client.auth.currentUser?.appMetadata['must_change_password'] ==
               true)
         return const LoginScreen();
+      // Onboarding requires a session but not an org context.
+      if (name == RouteNames.onboarding) return builder(context);
+      final ctx = OrganizationRepository.current;
+      if (ctx == null) return const LoginScreen();
       final organizationRoute = const {
         RouteNames.ADMIN_DASHBOARD,
         RouteNames.USERS_MANAGEMENT,
@@ -110,7 +109,7 @@ class AppRouter {
       final allowed = organizationRoute
           ? ctx.administrador
           : name.startsWith('/clinic/')
-          ? ctx.administrador || (ctx.medico && ctx.clinicaDisponible)
+          ? ctx.administrador || ((ctx.medico || ctx.agenda) && ctx.clinicaDisponible)
           : name.startsWith('/warehouse/')
           ? ctx.administrador || ctx.warehouse
           : false;
@@ -142,6 +141,7 @@ class AppRouter {
     // Auth
     RouteNames.LOGIN: (context) => const LoginScreen(),
     RouteNames.SIGNUP: (context) => const SignupScreen(),
+    RouteNames.onboarding: (context) => const OnboardingScreen(),
     RouteNames.settings: (context) => const SettingsScreen(),
 
     // Warehouse

@@ -15,6 +15,7 @@ class RouteNames {
   // Auth Routes
   static const String LOGIN = '/login';
   static const String SIGNUP = '/signup';
+  static const String onboarding = '/onboarding';
 
   static const String settings = '/settings';
 

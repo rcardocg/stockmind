@@ -107,7 +107,11 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
         ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
     void navigate(String route) {
       if (ModalRoute.of(context)?.settings.name == route) return;
-      Navigator.pushNamed(context, route, arguments: {'scope': scope.key});
+      Navigator.pushReplacementNamed(
+        context,
+        route,
+        arguments: {'scope': scope.key},
+      );
     }
 
     // El administrador de empresa ve la misma navegación que la vista previa ADMIN.
@@ -126,7 +130,7 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
         ),
       if (companyAdmin ||
           development == UserRole.CLINIC ||
-          (organization?.medico == true &&
+          ((organization?.medico == true || organization?.agenda == true) &&
               organization?.clinicaDisponible == true))
         for (final section in ClinicalSection.values)
           _ShellDestination(
@@ -138,6 +142,13 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
             section.route,
             section: section,
           ),
+      if (organization?.agenda == true && organization?.clinicaDisponible == true)
+        const _ShellDestination(
+          AppModule.clinic,
+          'Formularios',
+          Icons.assignment_outlined,
+          RouteNames.clinicalForms,
+        ),
       if (companyAdmin ||
           development == UserRole.WAREHOUSE ||
           organization?.warehouse == true)

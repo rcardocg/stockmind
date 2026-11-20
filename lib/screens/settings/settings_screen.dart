@@ -28,7 +28,6 @@ class SettingsScreen extends StatelessWidget {
     body: ClinicalContent(
       child: SingleChildScrollView(
         key: const ValueKey('settings-scroll'),
-        padding: AppTheme.pagePadding,
         child:
             context
                     .getElementForInheritedWidgetOfExactType<
@@ -74,260 +73,165 @@ class _SettingsContent extends StatelessWidget {
   final UserRole? development;
   final bool companyAdmin, warehouse, clinicalForms;
 
+  static String _initials(String fullName, String email) {
+    final parts = fullName.trim().split(' ').where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    if (parts.length == 1) return parts[0][0].toUpperCase();
+    return email.isNotEmpty ? email[0].toUpperCase() : '?';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final account = _SettingsCategoryCard(
-      title: 'Mi cuenta',
-      icon: Icons.person_outline,
-      description: 'Tu identidad en StockMind.',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (user != null) ...[
-            Text(user!.fullName, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppTheme.spaceXS),
-            SelectableText(user!.email),
-            if (organization != null) ...[
-              const SizedBox(height: AppTheme.spaceSM),
-              _SettingsNote(organization!.nombreRol),
-              if (ApplicationShellScope.maybeOf(context)?.showOrganization !=
-                  true)
-                _SettingsNote(
-                  [organization!.empresaNombre, organization!.sucursalNombre]
-                      .whereType<String>()
-                      .where((value) => value.isNotEmpty)
-                      .join(' · '),
+    final colors = AppTheme.colors(context);
+
+    Widget sectionHeader(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Text(
+        text,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: colors.primary,
+          letterSpacing: 0.8,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Profile header
+        if (user != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: colors.primary,
+                  child: Text(
+                    _initials(user!.fullName, user!.email),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
                 ),
-            ],
-          ] else
-            Text(
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(user!.fullName, style: theme.textTheme.titleMedium),
+                      SelectableText(
+                        user!.email,
+                        style: AppTheme.styles(context).supportingText,
+                      ),
+                      if (organization != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          organization!.nombreRol,
+                          style: AppTheme.styles(context).supportingText,
+                        ),
+                        if (ApplicationShellScope.maybeOf(context)
+                                ?.showOrganization !=
+                            true)
+                          Text(
+                            [
+                              organization!.empresaNombre,
+                              organization!.sucursalNombre,
+                            ]
+                                .whereType<String>()
+                                .where((v) => v.isNotEmpty)
+                                .join(' · '),
+                            style: AppTheme.styles(context).supportingText,
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
               development == null
                   ? 'Inicia sesión para consultar la información de tu cuenta.'
                   : 'Vista de desarrollo. No representa una cuenta autenticada.',
             ),
-          const SizedBox(height: AppTheme.spaceMD),
-          if (user != null)
-            _AccountActions(userId: user!.id, email: user!.email)
-          else if (development == null)
-            TextButton.icon(
-              onPressed: () => Navigator.pushNamed(context, RouteNames.LOGIN),
-              icon: const Icon(Icons.login),
-              label: const Text('Iniciar sesión'),
-            ),
-        ],
-      ),
-    );
-    final appearance = _SettingsCategoryCard(
-      title: 'Apariencia',
-      icon: Icons.palette_outlined,
-      description: 'Personaliza cómo se ve StockMind en este dispositivo.',
-      accent: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Tema', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppTheme.spaceSM),
-          const ThemeModeSelector(),
-          const SizedBox(height: AppTheme.spaceMD),
-          const _SettingsNote(
-            'El tema se aplica a toda la aplicación y se guarda automáticamente.',
           ),
-        ],
-      ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Configuración', style: theme.textTheme.headlineMedium),
-        const SizedBox(height: AppTheme.spaceSM),
-        Text(
-          'Tus preferencias personales y las opciones de gestión disponibles para tu perfil.',
-          style: AppTheme.styles(context).supportingText,
+        const Divider(),
+        sectionHeader('Cuenta'),
+        if (user != null)
+          _AccountActions(userId: user!.id, email: user!.email)
+        else if (development == null)
+          ListTile(
+            leading: const Icon(Icons.login),
+            title: const Text('Iniciar sesión'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushNamed(context, RouteNames.LOGIN),
+          ),
+        const Divider(),
+        sectionHeader('Apariencia'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: const ThemeModeSelector(),
         ),
-        const SizedBox(height: AppTheme.spaceLG),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-            if (constraints.maxWidth < 850 * scale) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  account,
-                  const SizedBox(height: AppTheme.spaceMD),
-                  appearance,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: account),
-                const SizedBox(width: AppTheme.spaceMD),
-                Expanded(flex: 2, child: appearance),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: AppTheme.spaceMD),
         if (companyAdmin || warehouse) ...[
-          const SizedBox(height: AppTheme.spaceMD),
-          _SettingsCategoryCard(
-            title: 'Administración',
-            icon: Icons.admin_panel_settings_outlined,
-            description: 'Opciones según tus permisos actuales.',
-            child: AdaptiveClinicalPanels(
-              minPanelWidth: 280,
-              maxColumns: 3,
-              children: [
-                if (companyAdmin)
-                  _AdministrationGroup(
-                    title: 'Organización',
-                    description: 'Empresa, sucursales, personal y membresías, especialidades habilitadas.',
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.business_outlined),
-                      label: const Text('Administración de empresa'),
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        RouteNames.ADMIN_DASHBOARD,
-                      ),
-                    ),
-                  ),
-                if (warehouse)
-                  _AdministrationGroup(
-                    title: 'Catálogos y almacén',
-                    description: 'Productos, ubicaciones y etiquetas QR.',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _SettingsLink(
-                          label: 'Productos y catálogo',
-                          icon: Icons.category_outlined,
-                          route: RouteNames.INVENTORY_LIST,
-                        ),
-                        _SettingsLink(
-                          label: 'Ubicaciones',
-                          icon: Icons.warehouse_outlined,
-                          route: RouteNames.SHELVES,
-                        ),
-                        _SettingsLink(
-                          label: 'Generar etiquetas QR',
-                          icon: Icons.qr_code,
-                          route: RouteNames.INVENTORY_QR,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+          const Divider(),
+          sectionHeader('Administración'),
+          if (companyAdmin)
+            ListTile(
+              leading: const Icon(Icons.business_outlined),
+              title: const Text('Empresa y membresías'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.pushNamed(context, RouteNames.ADMIN_DASHBOARD),
             ),
-          ),
+          if (warehouse) ...[
+            _SettingsLink(
+              label: 'Productos y catálogo',
+              icon: Icons.category_outlined,
+              route: RouteNames.INVENTORY_LIST,
+            ),
+            _SettingsLink(
+              label: 'Ubicaciones',
+              icon: Icons.warehouse_outlined,
+              route: RouteNames.SHELVES,
+            ),
+            _SettingsLink(
+              label: 'Etiquetas QR',
+              icon: Icons.qr_code,
+              route: RouteNames.INVENTORY_QR,
+            ),
+          ],
         ],
         if (clinicalForms) ...[
-          const SizedBox(height: AppTheme.spaceMD),
-          const _SettingsCategoryCard(
-            title: 'Formularios de especialidades',
+          const Divider(),
+          sectionHeader('Formularios'),
+          _SettingsLink(
+            label: 'Formularios de especialidades',
             icon: Icons.edit_document,
-            description: 'Administra plantillas y versiones de tu clínica.',
-            child: _SettingsLink(
-              label: 'Formularios de mis especialidades',
-              icon: Icons.tune,
-              route: RouteNames.clinicalForms,
-            ),
+            route: RouteNames.clinicalForms,
           ),
         ],
-        const SizedBox(height: AppTheme.spaceMD),
-        _SettingsCategoryCard(
-          title: 'Acerca de StockMind',
-          icon: Icons.info_outline,
-          description: 'Gestión clínica y de inventario.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(AppConstants.APP_NAME),
-              SizedBox(height: AppTheme.spaceSM),
-              _SettingsNote(
-                'Versión del proyecto: ${AppConstants.APP_VERSION.split(' ').first}',
-              ),
-            ],
+        const Divider(),
+        sectionHeader('Acerca de'),
+        ListTile(
+          leading: const Icon(Icons.info_outline),
+          title: Text(AppConstants.APP_NAME),
+          subtitle: Text(
+            'Versión ${AppConstants.APP_VERSION.split(' ').first}',
           ),
         ),
+        const SizedBox(height: AppTheme.spaceLG),
       ],
     );
   }
-}
-
-/// Non-interactive category surface; only existing actions receive callbacks.
-class _SettingsCategoryCard extends StatelessWidget {
-  const _SettingsCategoryCard({
-    required this.title,
-    required this.icon,
-    required this.description,
-    required this.child,
-    this.accent = false,
-  });
-
-  final String title, description;
-  final IconData icon;
-  final Widget child;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: AppTheme.bentoDecoration(context, accent: accent),
-    child: Card(
-      color: Colors.transparent,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppTheme.radiusLG),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppTheme.spaceLG),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: AppTheme.colors(context).primary),
-            const SizedBox(height: AppTheme.spaceMD),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: AppTheme.spaceSM),
-            Text(description, style: AppTheme.styles(context).supportingText),
-            const SizedBox(height: AppTheme.spaceLG),
-            child,
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _SettingsNote extends StatelessWidget {
-  const _SettingsNote(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(text, style: AppTheme.styles(context).supportingText);
-}
-
-class _AdministrationGroup extends StatelessWidget {
-  const _AdministrationGroup({
-    required this.title,
-    required this.description,
-    required this.child,
-  });
-  final String title, description;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(title, style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: AppTheme.spaceSM),
-      Text(description, style: AppTheme.styles(context).supportingText),
-      const SizedBox(height: AppTheme.spaceMD),
-      child,
-    ],
-  );
 }
 
 class _SettingsLink extends StatelessWidget {
@@ -340,10 +244,11 @@ class _SettingsLink extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: () => Navigator.pushNamed(context, route),
-    icon: Icon(icon),
-    label: Text(label),
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => Navigator.pushNamed(context, route),
   );
 }
 
@@ -433,26 +338,27 @@ class _AccountActionsState extends ConsumerState<_AccountActions> {
   }
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: AppTheme.spaceSM,
-    runSpacing: AppTheme.spaceSM,
+  Widget build(BuildContext context) => Column(
     children: [
-      TextButton.icon(
-        onPressed: busy ? null : recoverPassword,
-        icon: const Icon(Icons.lock_reset),
-        label: const Text('Recuperar contraseña'),
+      ListTile(
+        leading: const Icon(Icons.lock_reset_outlined),
+        title: const Text('Recuperar contraseña'),
+        trailing: busy
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.chevron_right),
+        enabled: !busy && currentUser,
+        onTap: recoverPassword,
       ),
-      TextButton.icon(
-        onPressed: busy ? null : logout,
-        icon: const Icon(Icons.logout),
-        label: const Text('Cerrar sesión'),
+      ListTile(
+        leading: const Icon(Icons.logout),
+        title: const Text('Cerrar sesión'),
+        enabled: !busy && currentUser,
+        onTap: logout,
       ),
-      if (busy)
-        const SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
     ],
   );
 }

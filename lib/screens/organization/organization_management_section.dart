@@ -43,6 +43,131 @@ class _OrganizationManagementSectionState
   final repo = OrganizationRepository();
   bool busy = false;
   String message = '';
+  List<Map<String, dynamic>> _team = [];
+  bool _teamLoading = true;
+  String _teamError = '';
+
+  String get _uid => repo.client.auth.currentUser?.id ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTeam();
+  }
+
+  @override
+  void didUpdateWidget(OrganizationManagementSection old) {
+    super.didUpdateWidget(old);
+    if (!old.enabled && widget.enabled) _loadTeam();
+  }
+
+  Future<void> _loadTeam() async {
+    if (!mounted || widget.empresaId.isEmpty) return;
+    setState(() {
+      _teamLoading = true;
+      _teamError = '';
+    });
+    try {
+      final rows = await repo.client.rpc(
+        'equipo_empresa',
+        params: {'p_empresa_id': widget.empresaId},
+      );
+      if (mounted) {
+        setState(() {
+          _team = List<Map<String, dynamic>>.from(rows as List);
+          _teamLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _teamError = OrganizationRepository.describeError(e);
+          _teamLoading = false;
+        });
+      }
+    }
+  }
+
+  String _displayName(Map<String, dynamic> m) {
+    final nombre = (m['nombre'] as String? ?? '').trim();
+    final apellido = (m['apellido'] as String? ?? '').trim();
+    final full = '$nombre $apellido'.trim();
+    return full.isNotEmpty ? full : (m['email'] as String? ?? '—');
+  }
+
+  String _memberInitials(Map<String, dynamic> m) {
+    final nombre = (m['nombre'] as String? ?? '').trim();
+    final apellido = (m['apellido'] as String? ?? '').trim();
+    if (nombre.isNotEmpty && apellido.isNotEmpty) {
+      return '${nombre[0]}${apellido[0]}'.toUpperCase();
+    }
+    if (nombre.isNotEmpty) return nombre[0].toUpperCase();
+    final email = m['email'] as String? ?? '';
+    return email.isNotEmpty ? email[0].toUpperCase() : '?';
+  }
+
+  Future<void> _memberAction(Map<String, dynamic> member) async {
+    if (busy) return;
+    final userId = member['usuario_id'] as String;
+    if (userId == _uid) return;
+
+    final rolEmpresa = member['rol_empresa'] as String? ?? 'miembro';
+    final isActive = member['is_active_empresa'] as bool? ?? true;
+
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(_displayName(member)),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'role'),
+            child: Text(
+              rolEmpresa == 'administrador'
+                  ? 'Quitar administrador'
+                  : 'Hacer administrador',
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'status'),
+            child: Text(isActive ? 'Suspender membresía' : 'Activar membresía'),
+          ),
+        ],
+      ),
+    );
+    if (action == null || !mounted) return;
+
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      if (action == 'role') {
+        await repo.client.rpc(
+          'cambiar_rol_empresa',
+          params: {
+            'p_empresa_id': widget.empresaId,
+            'p_usuario_id': userId,
+            'p_nuevo_rol':
+                rolEmpresa == 'administrador' ? 'miembro' : 'administrador',
+          },
+        );
+      } else {
+        await repo.operate('estado_membresia', {
+          'empresa_id': widget.empresaId,
+          'usuario_id': userId,
+          'is_active': !isActive,
+        });
+      }
+      widget.onChanged?.call();
+      await _loadTeam();
+    } catch (e) {
+      if (mounted) {
+        setState(() => message = OrganizationRepository.describeError(e));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<Map<String, String>?> _fields(
     String title,
@@ -523,12 +648,64 @@ class _OrganizationManagementSectionState
         ],
       ),
     );
+    final colors = AppTheme.colors(context);
     final staff = WarehouseBentoCard(
-      title: 'Personal y membresías',
-      subtitle: 'Altas, invitaciones y acceso del equipo.',
+      title: 'Equipo',
+      subtitle: 'Miembros, invitaciones y acceso.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_teamLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: LinearProgressIndicator(),
+            )
+          else if (_teamError.isNotEmpty) ...[
+            Text(_teamError),
+            TextButton(onPressed: _loadTeam, child: const Text('Reintentar')),
+          ] else
+            for (final member in _team)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: member['rol_empresa'] == 'administrador'
+                      ? colors.primary
+                      : colors.primary.withValues(alpha: 0.18),
+                  child: Text(
+                    _memberInitials(member),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      color: member['rol_empresa'] == 'administrador'
+                          ? Colors.white
+                          : colors.primary,
+                    ),
+                  ),
+                ),
+                title: Text(_displayName(member)),
+                subtitle: Text(
+                  [
+                    if (member['rol_empresa'] == 'administrador')
+                      'Administrador'
+                    else
+                      'Miembro',
+                    if (member['is_active_empresa'] == false) '· Suspendido',
+                  ].join(' '),
+                ),
+                trailing: member['usuario_id'] == _uid
+                    ? const Tooltip(
+                        message: 'Tú',
+                        child: Icon(Icons.person_pin_outlined, size: 18),
+                      )
+                    : IconButton(
+                        icon: const Icon(Icons.more_vert),
+                        tooltip: 'Acciones',
+                        onPressed: enabled
+                            ? () => _memberAction(member)
+                            : null,
+                      ),
+              ),
+          if (_team.isNotEmpty) const Divider(),
           if (widget.clinical)
             _link(
               'Registrar personal',
@@ -609,28 +786,6 @@ class _OrganizationManagementSectionState
             );
           },
         ),
-        if (widget.clinical) ...[
-          const SizedBox(height: AppTheme.spaceMD),
-          WarehouseBentoCard(
-            title: 'Módulo Clínico',
-            subtitle: widget.clinicEnabled
-                ? 'Acceso contextual a la atención y la agenda autorizadas.'
-                : 'El módulo clínico todavía no está disponible.',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _link(
-                  'Atender como médico',
-                  Icons.medical_services_outlined,
-                  enabled && widget.clinicEnabled
-                      ? () => _registerStaff(registerSelf: true)
-                      : null,
-                ),
-                ...widget.clinicalActions,
-              ],
-            ),
-          ),
-        ],
         if (busy) ...[
           const SizedBox(height: AppTheme.spaceMD),
           const LinearProgressIndicator(),

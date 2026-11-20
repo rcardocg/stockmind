@@ -23,6 +23,7 @@ import '../../providers/appointment_provider.dart';
 import '../../providers/consulta_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
+import '../../repositories/organization_repository.dart';
 import '../../utils/app_logger.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/consulta_card.dart';
@@ -54,6 +55,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   bool _isSaving = false;
   String _errorMessage = '';
 
+  late bool _isAsistente;
   late final TabController _tabController;
   int _tabIndex = 0;
 
@@ -82,7 +84,8 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _isAsistente = ref.read(organizationContextProvider)?.agenda ?? false;
+    _tabController = TabController(length: _isAsistente ? 2 : 3, vsync: this);
     _tabController.addListener(() {
       if (_tabIndex != _tabController.index) {
         setState(() => _tabIndex = _tabController.index);
@@ -867,24 +870,28 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         bottom: TabBar(
           isScrollable: true,
           controller: _tabController,
-          tabs: const [
-            Tab(text: 'Información'),
-            Tab(text: 'Historial Clínico'),
-            Tab(text: 'Citas'),
-          ],
+          tabs: _isAsistente
+              ? const [Tab(text: 'Información'), Tab(text: 'Citas')]
+              : const [
+                  Tab(text: 'Información'),
+                  Tab(text: 'Historial Clínico'),
+                  Tab(text: 'Citas'),
+                ],
         ),
       ),
       body: ClinicalContent(
         child: TabBarView(
           controller: _tabController,
-          children: [
-            _buildInformacionTab(),
-            _buildConsultasTab(),
-            _buildCitasTab(),
-          ],
+          children: _isAsistente
+              ? [_buildInformacionTab(), _buildCitasTab()]
+              : [
+                  _buildInformacionTab(),
+                  _buildConsultasTab(),
+                  _buildCitasTab(),
+                ],
         ),
       ),
-      floatingActionButton: _isEditing
+      floatingActionButton: (_isEditing || _isAsistente)
           ? null
           : FloatingActionButton.extended(
               icon: const Icon(Icons.medical_information_rounded),

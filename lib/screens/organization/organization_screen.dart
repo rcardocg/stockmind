@@ -21,7 +21,6 @@ import '../../repositories/organization_repository.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/inventory_flow_provider.dart';
-import 'staff_agenda_screen.dart';
 import 'organization_management_section.dart';
 import 'organization_overview.dart';
 import '../../widgets/clinical_layout.dart';
@@ -175,6 +174,15 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           );
           if (assigned.length == 1)
             await chooseBranch(assigned.single['id'] as String);
+        } else if (newAccount) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            Navigator.of(context)
+                .pushNamed(RouteNames.onboarding)
+                .then((_) {
+              if (mounted) reload(refresh: true);
+            });
+          });
         }
       }
     } catch (e) {
@@ -326,14 +334,11 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     final ctx = OrganizationRepository.current;
     if (ctx == null || ctx.administrador) return;
     if (ctx.medico && ctx.clinicaDisponible) {
-      await Navigator.pushNamed(context, RouteNames.CLINIC_HOME);
+      await Navigator.pushReplacementNamed(context, RouteNames.CLINIC_HOME);
     } else if (ctx.agenda && ctx.clinicaDisponible) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => const StaffAgendaScreen()),
-      );
+      await Navigator.pushReplacementNamed(context, RouteNames.CLINIC_HOME);
     } else if (ctx.warehouse) {
-      await Navigator.pushNamed(context, RouteNames.WAREHOUSE_HOME);
+      await Navigator.pushReplacementNamed(context, RouteNames.WAREHOUSE_HOME);
     }
   }
 
@@ -538,13 +543,9 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                 ),
               if (contextSelection.agenda && contextSelection.clinicaDisponible)
                 FilledButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const StaffAgendaScreen(),
-                    ),
-                  ),
-                  child: const Text('Abrir agenda'),
+                  onPressed: () =>
+                      Navigator.pushNamed(context, RouteNames.CLINIC_HOME),
+                  child: const Text('Abrir módulo clínico'),
                 ),
             ],
           ),
@@ -729,8 +730,15 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                                     FilledButton(
                                       onPressed: busy || !membershipsLoaded
                                           ? null
-                                          : createCompany,
-                                      child: const Text('Registrar mi empresa'),
+                                          : () => Navigator.of(context)
+                                                .pushNamed(RouteNames.onboarding)
+                                                .then((_) {
+                                              if (mounted)
+                                                reload(refresh: true);
+                                            }),
+                                      child: const Text(
+                                        'Configurar mi organización',
+                                      ),
                                     ),
                                   if (newAccount)
                                     const Text(
@@ -869,39 +877,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                             'Asignar o revocar médico de paciente',
                           ),
                         ),
-                      TextButton(
-                        onPressed: busy || baseSchema
-                            ? null
-                            : () => action(() async {
-                                final staff = await repo.rows(
-                                  'usuarios_empresa',
-                                  empresaId: company,
-                                );
-                                final v = await form(
-                                  'Activar o suspender membresía',
-                                  ['Usuario', 'Estado'],
-                                  choices: {
-                                    'Usuario': {
-                                      for (final m in staff.where(
-                                        (m) => m['usuario_id'] != uid,
-                                      ))
-                                        m['usuario_id']: m['usuario_id'],
-                                    },
-                                    'Estado': {
-                                      'false': 'Suspender',
-                                      'true': 'Activar',
-                                    },
-                                  },
-                                );
-                                if (v != null)
-                                  await repo.operate('estado_membresia', {
-                                    'empresa_id': company,
-                                    'usuario_id': v['Usuario'],
-                                    'is_active': v['Estado'] == 'true',
-                                  });
-                              }),
-                        child: const Text('Gestionar estado de personal'),
-                      ),
                       for (final inv in sentInvitations.where(
                         (i) =>
                             i['empresa_id'] == company &&
@@ -987,11 +962,9 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                           ctx?.salud == true &&
                           (ctx?.rol == 'secretaria' || admin))
                         FilledButton(
-                          onPressed: () => Navigator.push(
+                          onPressed: () => Navigator.pushNamed(
                             context,
-                            MaterialPageRoute(
-                              builder: (_) => const StaffAgendaScreen(),
-                            ),
+                            RouteNames.CLINIC_HOME,
                           ),
                           child: const Text('Registro administrativo y agenda'),
                         ),
@@ -1014,3 +987,4 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     );
   }
 }
+

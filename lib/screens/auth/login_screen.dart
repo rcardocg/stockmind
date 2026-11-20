@@ -34,7 +34,10 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final email = TextEditingController(), password = TextEditingController();
+  final email = TextEditingController(),
+      password = TextEditingController(),
+      firstName = TextEditingController(),
+      lastName = TextEditingController();
   StreamSubscription<AuthState>? subscription;
   bool register = false, busy = false, recovery = false;
   bool obscurePassword = true;
@@ -79,6 +82,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     subscription?.cancel();
     email.dispose();
     password.dispose();
+    firstName.dispose();
+    lastName.dispose();
     super.dispose();
   }
 
@@ -125,9 +130,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         if (mounted) setState(() => recovery = false);
         LoginScreen.recovering = false;
       } else if (register) {
+        if (firstName.text.trim().isEmpty || lastName.text.trim().isEmpty) {
+          throw StateError('Ingresa tu nombre y apellido para continuar.');
+        }
         final response = await client.auth.signUp(
           email: email.text.trim(),
           password: password.text,
+          data: {
+            'first_name': firstName.text.trim(),
+            'last_name': lastName.text.trim(),
+          },
           emailRedirectTo: redirect.isEmpty ? null : redirect,
         );
         if (response.user == null)
@@ -266,6 +278,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             autofillHints: const [AutofillHints.email],
                           ),
+                        if (register) ...[
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: firstName,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                            autofillHints: const [AutofillHints.givenName],
+                          ),
+                          const SizedBox(height: 16),
+                          TextField(
+                            controller: lastName,
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(
+                              labelText: 'Apellido',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                            autofillHints: const [AutofillHints.familyName],
+                          ),
+                        ],
                         const SizedBox(height: 16),
                         TextField(
                           controller: password,
