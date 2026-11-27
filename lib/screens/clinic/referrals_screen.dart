@@ -125,12 +125,10 @@ class _ReferralsScreenState extends ConsumerState<ReferralsScreen> {
       module: AppModule.clinic,
       clinicalSection: ClinicalSection.transfers,
       appBar: const CustomAppBar(title: 'Buzón de traspasos'),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
-          child: RefreshIndicator(
-            onRefresh: () => ref.refresh(referralsProvider.future),
+      body: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+        child: RefreshIndicator(
+          onRefresh: () => ref.refresh(referralsProvider.future),
             child: ListView(
               padding: AppTheme.pagePadding,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -297,7 +295,6 @@ class _ReferralsScreenState extends ConsumerState<ReferralsScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }
@@ -314,11 +311,9 @@ class ReferredRecordScreen extends ConsumerWidget {
       module: AppModule.clinic,
       clinicalSection: ClinicalSection.transfers,
       appBar: const CustomAppBar(title: 'Expediente por traspaso'),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
-          child: record.when(
+      body: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+        child: record.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => ListView(
               padding: AppTheme.pagePadding,
@@ -455,7 +450,6 @@ class ReferredRecordScreen extends ConsumerWidget {
             },
           ),
         ),
-      ),
     );
   }
 }

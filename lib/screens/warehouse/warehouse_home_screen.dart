@@ -156,7 +156,7 @@ class WarehouseHomeScreen extends ConsumerWidget {
       subtitle: 'De hoy a los próximos 30 días',
       action: TextButton(
         onPressed: () => _open(context, RouteNames.LOTS),
-        child: const Text('Ver lotes'),
+        child: const Text('Ver recepciones'),
       ),
       child: upcoming == null
           ? const _DashboardState(
@@ -251,28 +251,28 @@ class WarehouseHomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppTheme.spaceLG),
             WarehouseBentoCard(
-              title: 'Gestiona tu almacén',
-              subtitle: 'Accede a tus operaciones y consultas habituales.',
+              title: 'Operaciones',
+              subtitle: 'Acciones que registran o modifican el inventario.',
               accent: true,
               child: Wrap(
                 spacing: AppTheme.spaceMD,
                 runSpacing: AppTheme.spaceMD,
                 children: [
                   FilledButton.icon(
+                    onPressed: () => _open(context, RouteNames.LOTE_ENTRADA),
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('Registrar lote'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _open(context, RouteNames.LOTE_SALIDA),
+                    icon: const Icon(Icons.upload_outlined),
+                    label: const Text('Registrar salida'),
+                  ),
+                  OutlinedButton.icon(
                     onPressed: () =>
                         _open(context, RouteNames.REGISTER_MOVEMENT),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Nuevo movimiento'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _open(context, RouteNames.WAREHOUSE_STOCK),
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text('Consultar inventario'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => _open(context, RouteNames.INVENTORY_QR),
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('Leer etiqueta QR'),
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: const Text('Preparar traslado'),
                   ),
                 ],
               ),
@@ -299,54 +299,6 @@ class WarehouseHomeScreen extends ConsumerWidget {
                   ],
                 );
               },
-            ),
-            const SizedBox(height: AppTheme.spaceLG),
-            WarehouseBentoCard(
-              title: 'Explorar almacén',
-              child: Wrap(
-                spacing: AppTheme.spaceMD,
-                runSpacing: AppTheme.spaceSM,
-                children: [
-                  for (final link in [
-                    (
-                      label: 'Productos',
-                      icon: Icons.category_outlined,
-                      route: RouteNames.INVENTORY_LIST,
-                    ),
-                    (
-                      label: 'Lotes',
-                      icon: Icons.layers_outlined,
-                      route: RouteNames.LOTS,
-                    ),
-                    (
-                      label: 'Operaciones',
-                      icon: Icons.history,
-                      route: RouteNames.WAREHOUSE_HISTORY,
-                    ),
-                    (
-                      label: 'Registrar producto',
-                      icon: Icons.add_circle_outline,
-                      route: RouteNames.REGISTER_PRODUCT,
-                    ),
-                    (
-                      label: 'Ubicaciones',
-                      icon: Icons.warehouse_outlined,
-                      route: RouteNames.SHELVES,
-                    ),
-                    if (!simple)
-                      (
-                        label: 'Reposición',
-                        icon: Icons.add_shopping_cart,
-                        route: RouteNames.WAREHOUSE_REPLENISHMENT,
-                      ),
-                  ])
-                    TextButton.icon(
-                      onPressed: () => _open(context, link.route),
-                      icon: Icon(link.icon),
-                      label: Text(link.label),
-                    ),
-                ],
-              ),
             ),
           ],
         ),

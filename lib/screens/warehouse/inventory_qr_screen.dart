@@ -91,6 +91,7 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
           'Producto ${record['nombre'] ?? record['sku']}',
         InventoryQrType.lote => 'Lote ${record['numero_lote']}',
         InventoryQrType.estanteria => 'Estantería ${record['codigo']}',
+        InventoryQrType.cama => 'Cama ${record['codigo'] ?? qr.id}',
       };
       final legacy =
           qr.type == InventoryQrType.lote &&
@@ -138,8 +139,8 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
                 !legacy &&
                 record['bloqueado'] != true
             ? {
-                'ingreso': 'Registrar ingreso',
-                'retiro': 'Registrar retiro',
+                'ingreso': 'Recibir productos',
+                'retiro': 'Registrar salida',
                 'traslado': 'Preparar traslado',
               }
             : const {},
@@ -187,6 +188,8 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
             'No hay lotes asociados visibles en esta sucursal.',
           InventoryQrType.estanteria =>
             'No hay estanterías registradas en esta sucursal.',
+          InventoryQrType.cama =>
+            'No hay camas registradas en esta sucursal.',
         }, style: AppTheme.styles(context).supportingText);
       }
       return Text(
@@ -281,12 +284,11 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
       module: AppModule.warehouse,
       appBar: AppBar(title: const Text('Etiquetas QR')),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppTheme.contentMaxWidth,
-            ),
-            child: ListView(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppTheme.contentMaxWidth,
+          ),
+          child: ListView(
               padding: AppTheme.pagePadding,
               children: [
                 Text(
@@ -403,7 +405,6 @@ class _InventoryQrScreenState extends ConsumerState<InventoryQrScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }

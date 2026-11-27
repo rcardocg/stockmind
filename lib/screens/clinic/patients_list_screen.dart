@@ -79,10 +79,8 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
         toolbarHeight: 72 * MediaQuery.textScalerOf(context).scale(18) / 18,
       ),
       body: LayoutBuilder(
-        builder: (context, constraints) => Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            width: constraints.maxWidth.clamp(0, AppTheme.contentMaxWidth),
+        builder: (context, constraints) => SizedBox(
+          width: constraints.maxWidth.clamp(0, AppTheme.contentMaxWidth),
             child: RefreshIndicator(
               onRefresh: _refresh,
               child: CustomScrollView(
@@ -269,7 +267,6 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }

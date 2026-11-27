@@ -54,4 +54,5 @@ Map<String, dynamic> inventoryQrFields(
     'vencimiento': record['fecha_vencimiento'],
   },
   InventoryQrType.estanteria => {'ubicacion_id': qr.id},
+  InventoryQrType.cama => {'cama_id': qr.id},
 };

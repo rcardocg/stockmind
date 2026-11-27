@@ -103,7 +103,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
       List<Map<String, dynamic>> i = [];
       String invitationFailure = '';
       try {
-        if (!basic) i = await repo.rows('invitaciones_personal');
+        i = await repo.rows('invitaciones_personal');
       } catch (e) {
         invitationFailure =
             'No se pudieron cargar las invitaciones. '
@@ -138,7 +138,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
               (x) =>
                   x['aceptado_en'] == null &&
                   x['revocado'] == false &&
-                  x['email'] ==
+                  (x['email'] as String?)?.toLowerCase() ==
                       repo.client.auth.currentUser!.email?.toLowerCase() &&
                   DateTime.parse(x['vence_en']).isAfter(DateTime.now()),
             )
@@ -608,10 +608,9 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
-          child: SingleChildScrollView(
+      body: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+        child: SingleChildScrollView(
             padding: AppTheme.pagePadding,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -983,7 +982,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }

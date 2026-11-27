@@ -25,8 +25,14 @@ import '../../utils/app_logger.dart';
 class QrScannerScreen extends StatefulWidget {
   final InventoryQrType? expectedType;
   final Set<InventoryQrType>? allowedTypes;
+  final AppModule module;
 
-  const QrScannerScreen({super.key, this.expectedType, this.allowedTypes});
+  const QrScannerScreen({
+    super.key,
+    this.expectedType,
+    this.allowedTypes,
+    this.module = AppModule.warehouse,
+  });
 
   @override
   State<QrScannerScreen> createState() => _QrScannerScreenState();
@@ -210,15 +216,14 @@ class _QrScannerScreenState extends State<QrScannerScreen>
         if (!didPop) unawaited(_leave());
       },
       child: ApplicationScaffold(
-        module: AppModule.warehouse,
+        module: widget.module,
         appBar: AppBar(title: const Text('Leer etiqueta QR')),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppTheme.contentMaxWidth,
-              ),
-              child: ListView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppTheme.contentMaxWidth,
+            ),
+            child: ListView(
                 padding: AppTheme.pagePadding,
                 children: [
                   Text(
@@ -316,7 +321,6 @@ class _QrScannerScreenState extends State<QrScannerScreen>
             ),
           ),
         ),
-      ),
     );
   }
 }

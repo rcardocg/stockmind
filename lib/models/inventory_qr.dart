@@ -13,7 +13,8 @@ library;
 enum InventoryQrType {
   producto('producto', 'Producto'),
   lote('lote', 'Lote'),
-  estanteria('estanteria', 'Estantería');
+  estanteria('estanteria', 'Estantería'),
+  cama('cama', 'Cama');
 
   const InventoryQrType(this.key, this.label);
   final String key;

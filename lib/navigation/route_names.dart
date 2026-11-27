@@ -30,6 +30,9 @@ class RouteNames {
   static const String WAREHOUSE_HISTORY = '/warehouse/history';
   static const String WAREHOUSE_REPLENISHMENT = '/warehouse/replenishment';
   static const String REGISTER_MOVEMENT = '/warehouse/register-movement';
+  static const String LOTE_ENTRADA = '/warehouse/lote-entrada';
+  static const String LOTE_SALIDA = '/warehouse/lote-salida';
+  static const String WAREHOUSE_DETALLES = '/warehouse/detalles';
 
   // Clinic Module Routes
   static const String CLINIC_HOME = '/clinic/home';
@@ -40,6 +43,9 @@ class RouteNames {
   static const String EMERGENCY = '/clinic/emergency';
   static const String transfers = '/clinic/transfers';
   static const String clinicalForms = '/clinic/forms';
+  static const String chivoCenso = '/clinic/censo';
+  static const String chivoDetalle = '/clinic/censo/paciente';
+  static const String camasGestion = '/clinic/camas';
 
   // Admin Module Routes
   static const String ADMIN_DASHBOARD = '/admin/dashboard';

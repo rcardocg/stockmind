@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/theme.dart';
@@ -9,11 +10,13 @@ import '../config/theme_preference.dart';
 import '../models/enums.dart';
 import '../navigation/route_names.dart';
 import '../navigation/clinical_navigation.dart';
+import '../navigation/warehouse_navigation.dart';
 import '../models/especialidad_tipo.dart';
 import '../providers/development_provider.dart';
 import '../repositories/organization_repository.dart';
 
 export '../navigation/clinical_navigation.dart' show ClinicalSection;
+export '../navigation/warehouse_navigation.dart' show WarehouseSection;
 
 enum AppModule { organization, clinic, warehouse, settings }
 
@@ -96,12 +99,23 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
     final page = widget.page;
     final development = kDebugMode ? ref.watch(developmentRoleProvider) : null;
     final organization = development == null
-        ? ref.watch(organizationContextProvider)
+        ? (ref.watch(organizationContextProvider) ?? OrganizationRepository.current)
         : null;
     final collapsed = ref.watch(_sidebarCollapsedProvider);
+    final esMedico =
+        development == UserRole.CLINIC ||
+        (organization?.medico == true) ||
+        (organization?.administrador == true);
+    final clinicalSections = ClinicalSection.visibles(medico: esMedico);
     final activeSection =
         page.clinicalSection ??
-        ClinicalSection.forRoute(ModalRoute.of(context)?.settings.name);
+        ClinicalSection.forRoute(
+          ModalRoute.of(context)?.settings.name,
+          medico: esMedico,
+        );
+    final activeWarehouseSection = WarehouseSection.forRoute(
+      ModalRoute.of(context)?.settings.name,
+    );
     final scope =
         page.clinicalScope ??
         ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
@@ -115,34 +129,39 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
     }
 
     // El administrador de empresa ve la misma navegación que la vista previa ADMIN.
+    // La pantalla de organización solo es accesible a admins (lo garantiza el guard de rutas),
+    // así que mostramos la navegación completa aunque el contexto aún no esté seleccionado.
     final companyAdmin =
         development == UserRole.ADMIN ||
-        (development == null && organization?.administrador == true);
+        (development == null && organization?.administrador == true) ||
+        (development == null &&
+            page.module == AppModule.organization &&
+            Supabase.instance.client.auth.currentSession != null);
     final entries = <_ShellDestination>[
       if (companyAdmin)
-        _ShellDestination(
+        const _ShellDestination(
           AppModule.organization,
           'Mi organización',
           Icons.business_outlined,
-          development == UserRole.ADMIN
-              ? RouteNames.ADMIN_DASHBOARD
-              : RouteNames.LOGIN,
+          RouteNames.ADMIN_DASHBOARD,
         ),
       if (companyAdmin ||
           development == UserRole.CLINIC ||
           ((organization?.medico == true || organization?.agenda == true) &&
               organization?.clinicaDisponible == true))
-        for (final section in ClinicalSection.values)
+        for (final section in clinicalSections)
           _ShellDestination(
             AppModule.clinic,
-            section == ClinicalSection.values.first
+            section == clinicalSections.first
                 ? 'Módulo Clínico'
                 : section.label,
             section.icon,
             section.route,
             section: section,
           ),
-      if (organization?.agenda == true && organization?.clinicaDisponible == true)
+      if (!companyAdmin &&
+          organization?.agenda == true &&
+          organization?.clinicaDisponible == true)
         const _ShellDestination(
           AppModule.clinic,
           'Formularios',
@@ -152,12 +171,14 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
       if (companyAdmin ||
           development == UserRole.WAREHOUSE ||
           organization?.warehouse == true)
-        const _ShellDestination(
-          AppModule.warehouse,
-          'Almacén',
-          Icons.inventory_2_outlined,
-          RouteNames.WAREHOUSE_HOME,
-        ),
+        for (final section in WarehouseSection.values)
+          _ShellDestination(
+            AppModule.warehouse,
+            section.label,
+            section.icon,
+            section.route,
+            section: section,
+          ),
       const _ShellDestination(
         AppModule.settings,
         'Configuración',
@@ -183,68 +204,83 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
                 ),
               )
             : page.appBar;
+        // Build a compact top-level navigation bar for non-desktop widths.
+        // Shows all primary destinations so every module is reachable without a sidebar.
+        final topEntries = [
+          for (final entry in entries)
+            if (entry.section == null ||
+                entry.section == ClinicalSection.values.first ||
+                entry.section == WarehouseSection.values.first)
+              entry,
+        ];
+        final topIndex = topEntries.indexWhere(
+          (e) => e.module == page.module &&
+              (e.section == null || e.section == activeSection),
+        ).clamp(0, topEntries.length - 1);
+
+        Widget? compactBottomNav;
+        if (!wide) {
+          if (page.module == AppModule.clinic) {
+            compactBottomNav = Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (page.bottomNavigationBar != null) page.bottomNavigationBar!,
+                NavigationBar(
+                  selectedIndex: clinicalSections
+                      .indexOf(activeSection)
+                      .clamp(0, clinicalSections.length - 1),
+                  onDestinationSelected: (i) =>
+                      navigate(clinicalSections[i].route),
+                  destinations: [
+                    for (final s in clinicalSections)
+                      NavigationDestination(
+                        icon: Icon(s.icon),
+                        label: s.label,
+                      ),
+                  ],
+                ),
+              ],
+            );
+          } else if (page.module == AppModule.warehouse) {
+            final warehouseSections = WarehouseSection.values;
+            compactBottomNav = NavigationBar(
+              selectedIndex: warehouseSections
+                  .indexOf(activeWarehouseSection)
+                  .clamp(0, warehouseSections.length - 1),
+              onDestinationSelected: (i) => navigate(warehouseSections[i].route),
+              destinations: [
+                for (final s in warehouseSections)
+                  NavigationDestination(icon: Icon(s.icon), label: s.label),
+              ],
+            );
+          } else if (topEntries.length > 1) {
+            compactBottomNav = NavigationBar(
+              selectedIndex: topIndex,
+              onDestinationSelected: (i) => navigate(topEntries[i].route),
+              destinations: [
+                for (final e in topEntries)
+                  NavigationDestination(
+                    icon: Icon(e.icon),
+                    label: e.module == AppModule.clinic
+                        ? 'Clínico'
+                        : e.label,
+                  ),
+              ],
+            );
+          } else {
+            compactBottomNav = page.bottomNavigationBar;
+          }
+        }
+
         final content = Scaffold(
           key: _scaffoldKey,
           appBar: header,
           resizeToAvoidBottomInset: page.resizeToAvoidBottomInset,
           floatingActionButton: page.floatingActionButton,
-          bottomNavigationBar: !wide && page.module == AppModule.clinic
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (page.bottomNavigationBar != null)
-                      page.bottomNavigationBar!,
-                    NavigationBar(
-                      selectedIndex: activeSection.index,
-                      onDestinationSelected: (index) =>
-                          navigate(ClinicalSection.values[index].route),
-                      destinations: [
-                        for (final section in ClinicalSection.values)
-                          NavigationDestination(
-                            icon: Icon(section.icon),
-                            label: section.label,
-                          ),
-                      ],
-                    ),
-                  ],
-                )
-              : !wide &&
-                    page.module == AppModule.organization &&
-                    entries.any(
-                      (entry) => entry.module == AppModule.organization,
-                    )
-              ? NavigationBar(
-                  selectedIndex: 0,
-                  onDestinationSelected: (index) => navigate(
-                    [
-                      for (final entry in entries)
-                        if (entry.section == null ||
-                            entry.section == ClinicalSection.values.first)
-                          entry,
-                    ][index].route,
-                  ),
-                  destinations: [
-                    for (final entry in entries)
-                      if (entry.section == null ||
-                          entry.section == ClinicalSection.values.first)
-                        NavigationDestination(
-                          icon: Icon(entry.icon),
-                          label: entry.module == AppModule.clinic
-                              ? 'Módulo Clínico'
-                              : entry.label,
-                        ),
-                  ],
-                )
-              : page.bottomNavigationBar,
+          bottomNavigationBar: wide ? page.bottomNavigationBar : compactBottomNav,
           body: Padding(
             padding: EdgeInsets.symmetric(horizontal: desktop ? 24 : 0),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1440),
-                child: page.body,
-              ),
-            ),
+            child: page.body,
           ),
         );
         return wide
@@ -254,10 +290,11 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
                   children: [
                     _ApplicationSidebar(
                       expanded: expanded,
-                      canCollapse: desktop,
+                      canCollapse: true,
                       destinations: entries,
                       activeModule: page.module,
                       activeSection: activeSection,
+                      activeWarehouseSection: activeWarehouseSection,
                       onNavigate: navigate,
                       onCollapse: () =>
                           ref.read(_sidebarCollapsedProvider.notifier).state =
@@ -281,7 +318,7 @@ class _ShellDestination {
     this.route, {
     this.section,
   });
-  final ClinicalSection? section;
+  final Enum? section; // ClinicalSection or WarehouseSection
   final AppModule module;
   final String label, route;
   final IconData icon;
@@ -294,6 +331,7 @@ class _ApplicationSidebar extends StatelessWidget {
     required this.destinations,
     required this.activeModule,
     required this.activeSection,
+    required this.activeWarehouseSection,
     required this.onNavigate,
     required this.onCollapse,
   });
@@ -302,6 +340,7 @@ class _ApplicationSidebar extends StatelessWidget {
   final List<_ShellDestination> destinations;
   final AppModule activeModule;
   final ClinicalSection activeSection;
+  final WarehouseSection activeWarehouseSection;
   final ValueChanged<String> onNavigate;
   final VoidCallback onCollapse;
 
@@ -311,30 +350,45 @@ class _ApplicationSidebar extends StatelessWidget {
     final scheme = theme.colorScheme;
     return Container(
       key: const ValueKey('application-sidebar'),
-      width: expanded ? 240 : 72,
+      width: expanded ? 220 : 68,
       decoration: BoxDecoration(
-        color: scheme.surface,
+        color: scheme.surfaceContainerLow,
         border: Border(right: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
             height: 64,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: EdgeInsets.symmetric(horizontal: expanded ? 16 : 0),
               child: Row(
+                mainAxisAlignment: expanded
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.inventory_2_rounded,
-                    color: scheme.primary,
-                    size: 28,
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.primaryGradient,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.inventory_2_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
                   ),
                   if (expanded) ...[
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         'StockMind',
-                        style: theme.textTheme.titleLarge,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
+                        ),
                       ),
                     ),
                   ],
@@ -342,103 +396,116 @@ class _ApplicationSidebar extends StatelessWidget {
               ),
             ),
           ),
-          const Divider(height: 1),
+          Divider(height: 1, color: scheme.outlineVariant),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               children: [
-                for (final item in destinations)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: 8,
-                      top: item.module == AppModule.settings ? 24 : 0,
-                    ),
-                    child: Tooltip(
-                      key: ValueKey(
-                        'shell-nav-${item.section?.name ?? item.module.name}',
-                      ),
-                      message: expanded ? '' : item.label,
-                      child: Semantics(
-                        label: expanded ? null : item.label,
-                        selected:
-                            (activeModule == item.module &&
-                            (item.section == null ||
-                                item.section == activeSection)),
-                        child: Material(
-                          color:
-                              (activeModule == item.module &&
-                                  (item.section == null ||
-                                      item.section == activeSection))
-                              ? scheme.primaryContainer
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(
-                            AppTheme.radiusSM,
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => onNavigate(item.route),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (expanded) const SizedBox(width: 12),
-                                  Icon(
-                                    item.icon,
-                                    color:
-                                        (activeModule == item.module &&
-                                            (item.section == null ||
-                                                item.section == activeSection))
-                                        ? scheme.onPrimaryContainer
-                                        : scheme.onSurfaceVariant,
-                                  ),
-                                  if (expanded) ...[
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        item.label,
-                                        style: TextStyle(
-                                          color:
-                                              (activeModule == item.module &&
-                                                  (item.section == null ||
-                                                      item.section ==
-                                                          activeSection))
-                                              ? scheme.onPrimaryContainer
-                                              : scheme.onSurface,
-                                          fontWeight:
-                                              (activeModule == item.module &&
-                                                  (item.section == null ||
-                                                      item.section ==
-                                                          activeSection))
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                for (final item in destinations) _SidebarItem(
+                  item: item,
+                  expanded: expanded,
+                  isActive: activeModule == item.module &&
+                      (item.section == null ||
+                       item.section == activeSection ||
+                       item.section == activeWarehouseSection),
+                  isSettingsDivider: item.module == AppModule.settings,
+                  onTap: () => onNavigate(item.route),
+                ),
               ],
             ),
           ),
           if (canCollapse)
             Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
               child: IconButton(
-                tooltip: expanded
-                    ? 'Contraer navegación'
-                    : 'Expandir navegación',
+                tooltip: expanded ? 'Contraer' : 'Expandir',
                 onPressed: onCollapse,
-                icon: Icon(expanded ? Icons.first_page : Icons.last_page),
+                style: IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                  ),
+                ),
+                icon: Icon(
+                  expanded ? Icons.chevron_left : Icons.chevron_right,
+                  size: 20,
+                ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _SidebarItem extends StatelessWidget {
+  const _SidebarItem({
+    required this.item,
+    required this.expanded,
+    required this.isActive,
+    required this.isSettingsDivider,
+    required this.onTap,
+  });
+
+  final _ShellDestination item;
+  final bool expanded, isActive, isSettingsDivider;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: 2,
+        top: isSettingsDivider ? 16 : 0,
+      ),
+      child: Tooltip(
+        key: ValueKey('shell-nav-${item.section?.name ?? item.module.name}'),
+        message: expanded ? '' : item.label,
+        child: Semantics(
+          label: expanded ? null : item.label,
+          selected: isActive,
+          child: Material(
+            color: isActive ? scheme.primaryContainer : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: 11,
+                  horizontal: expanded ? 10 : 0,
+                ),
+                child: Row(
+                  mainAxisAlignment: expanded
+                      ? MainAxisAlignment.start
+                      : MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      item.icon,
+                      size: 20,
+                      color: isActive ? scheme.primary : scheme.onSurfaceVariant,
+                    ),
+                    if (expanded) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          item.label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: isActive ? scheme.primary : scheme.onSurface,
+                            fontWeight: isActive
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

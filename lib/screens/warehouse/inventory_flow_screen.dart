@@ -671,10 +671,6 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
               onPressed: _locked ? null : () => _outgoing(),
               child: const Text('Registrar salida'),
             ),
-            OutlinedButton(
-              onPressed: _locked ? null : () => _outgoing(transfer: true),
-              child: const Text('Preparar traslado'),
-            ),
           ],
         ),
       ),
@@ -1076,9 +1072,12 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
       return ApplicationScaffold(
         module: AppModule.warehouse,
         appBar: AppBar(title: const Text('Almacén')),
-        body: const SingleChildScrollView(
-          padding: AppTheme.pagePadding,
-          child: Text(OrganizationRepository.consultationNotice),
+        body: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+          child: SingleChildScrollView(
+            padding: AppTheme.pagePadding,
+            child: Text(OrganizationRepository.consultationNotice),
+          ),
         ),
       );
     }

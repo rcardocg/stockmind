@@ -87,12 +87,15 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
           .eq('empresa_id', ctx.empresaId)
           .eq('sucursal_id', ctx.sucursalId)
           .eq('is_active', true);
-      final s = await repo.client
-          .from('medico_especialidades')
-          .select('medico_usuario_id,especialidad_id,especialidades(nombre)')
-          .eq('empresa_id', ctx.empresaId)
-          .eq('sucursal_id', ctx.sucursalId)
-          .eq('is_active', true);
+      List<Map<String, dynamic>> s = [];
+      try {
+        s = await repo.client
+            .from('medico_especialidades')
+            .select('medico_usuario_id,especialidad_id,especialidades(nombre)')
+            .eq('empresa_id', ctx.empresaId)
+            .eq('sucursal_id', ctx.sucursalId)
+            .eq('is_active', true);
+      } catch (_) {}
       // Administrators can manage assignments; only secretaries read the agenda.
       final c = ctx.rol == 'secretaria'
           ? await repo.client
@@ -150,10 +153,9 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
         overflow: TextOverflow.ellipsis,
       ),
     ),
-    body: Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
-        child: ListView(
+    body: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
+      child: ListView(
           padding: AppTheme.pagePadding,
           children: [
             Card(
@@ -363,6 +365,5 @@ class _StaffAgendaScreenState extends State<StaffAgendaScreen> {
           ],
         ),
       ),
-    ),
   );
 }

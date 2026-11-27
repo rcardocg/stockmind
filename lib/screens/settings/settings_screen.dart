@@ -208,6 +208,11 @@ class _SettingsContent extends StatelessWidget {
               icon: Icons.qr_code,
               route: RouteNames.INVENTORY_QR,
             ),
+            _SettingsLink(
+              label: 'Sensores IoT',
+              icon: Icons.sensors_outlined,
+              route: RouteNames.WAREHOUSE_DETALLES,
+            ),
           ],
         ],
         if (clinicalForms) ...[

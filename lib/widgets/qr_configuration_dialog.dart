@@ -33,6 +33,7 @@ Future<Set<InventoryQrType>?> showQrConfiguration(
                       InventoryQrType.producto => 'Productos',
                       InventoryQrType.lote => 'Lotes',
                       InventoryQrType.estanteria => 'Estanterías',
+                      InventoryQrType.cama => 'Camas',
                     }),
                     subtitle: Text(switch (type) {
                       InventoryQrType.producto =>
@@ -40,6 +41,8 @@ Future<Set<InventoryQrType>?> showQrConfiguration(
                       InventoryQrType.lote => 'Identificar productos por lote.',
                       InventoryQrType.estanteria =>
                         'Identificar ubicaciones y consultar su contenido.',
+                      InventoryQrType.cama =>
+                        'Identificar camas clínicas.',
                     }),
                     onTap: () => update(() {
                       combined = false;

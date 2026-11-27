@@ -10,15 +10,21 @@ class ClinicalContent extends StatelessWidget {
   final bool form;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: form ? AppTheme.formMaxWidth : AppTheme.contentMaxWidth,
-      ),
+  Widget build(BuildContext context) {
+    if (form) {
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppTheme.formMaxWidth),
+          child: child,
+        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: AppTheme.contentMaxWidth),
       child: child,
-    ),
-  );
+    );
+  }
 }
 
 /// Natural-height panels collapse with narrow windows or enlarged text.
@@ -46,13 +52,37 @@ class AdaptiveClinicalPanels extends StatelessWidget {
                   (minPanelWidth * scale + AppTheme.spaceMD))
               .floor()
               .clamp(1, maxColumns);
-      final width =
-          (constraints.maxWidth - (columns - 1) * AppTheme.spaceMD) / columns;
-      return Wrap(
-        spacing: AppTheme.spaceMD,
-        runSpacing: AppTheme.spaceMD,
+
+      // Build explicit rows with IntrinsicHeight so all panels in the same
+      // row share the height of the tallest one.
+      final rows = <Widget>[];
+      for (var i = 0; i < children.length; i += columns) {
+        final rowItems = children.sublist(
+          i,
+          (i + columns).clamp(0, children.length),
+        );
+        rows.add(
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = 0; j < rowItems.length; j++) ...[
+                  if (j > 0) const SizedBox(width: AppTheme.spaceMD),
+                  Expanded(child: rowItems[j]),
+                ],
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final child in children) SizedBox(width: width, child: child),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppTheme.spaceMD),
+            rows[i],
+          ],
         ],
       );
     },

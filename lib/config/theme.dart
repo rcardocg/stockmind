@@ -38,7 +38,7 @@ class AppTheme {
   );
 
   // Medidas compartidas para paneles y acciones de navegación.
-  static const double contentMaxWidth = 1120;
+  static const double contentMaxWidth = 1440;
   static const EdgeInsets pagePadding = EdgeInsets.all(16);
   static const EdgeInsets sectionPadding = EdgeInsets.all(16);
   static const TextStyle sectionTitle = TextStyle(
@@ -251,11 +251,16 @@ class AppTheme {
     qrErrorText: qrErrorText.copyWith(color: colors(context).error),
   );
 
-  static LinearGradient authGradient(BuildContext context) => LinearGradient(
-    colors: [colors(context).background, colors(context).primarySoft],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
+  static LinearGradient authGradient(BuildContext context) {
+    final c = colors(context);
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
+    if (dark) return LinearGradient(colors: [c.background, c.background]);
+    return LinearGradient(
+      colors: [c.background, c.primarySoft],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
+  }
 
   /// Bento surfaces retain the same semantic palette in every theme.
   static BoxDecoration bentoDecoration(
@@ -263,9 +268,10 @@ class AppTheme {
     bool accent = false,
   }) {
     final palette = colors(context);
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
     return BoxDecoration(
       color: palette.surface,
-      gradient: accent
+      gradient: accent && !dark
           ? LinearGradient(
               colors: [
                 palette.primarySoft,
@@ -302,20 +308,20 @@ class AppTheme {
           seedColor: primary,
           brightness: brightness,
           primary: dark ? const Color(0xFF93B4FF) : primary,
-          surface: dark ? const Color(0xFF142238) : surface,
+          surface: dark ? const Color(0xFF1C1C1E) : surface,
         ).copyWith(
           primaryContainer: dark ? null : primarySoft,
-          surfaceContainerLowest: dark ? const Color(0xFF0C1626) : Colors.white,
+          surfaceContainerLowest: dark ? const Color(0xFF0F0F0F) : Colors.white,
           surfaceContainerLow: dark
-              ? const Color(0xFF182840)
+              ? const Color(0xFF242424)
               : const Color(0xFFF1F5FB),
           surfaceContainer: dark
-              ? const Color(0xFF1D304A)
+              ? const Color(0xFF2C2C2C)
               : const Color(0xFFEAF0F8),
-          onSurface: dark ? const Color(0xFFE7EDF8) : textPrimary,
-          onSurfaceVariant: dark ? const Color(0xFFB6C4D9) : textSecondary,
-          outline: dark ? const Color(0xFF8194AE) : const Color(0xFF6F8098),
-          outlineVariant: dark ? const Color(0xFF344963) : borderSubtle,
+          onSurface: dark ? const Color(0xFFEAEAEA) : textPrimary,
+          onSurfaceVariant: dark ? const Color(0xFFAAAAAA) : textSecondary,
+          outline: dark ? const Color(0xFF5C5C5E) : const Color(0xFF6F8098),
+          outlineVariant: dark ? const Color(0xFF3A3A3C) : borderSubtle,
         );
     final base = dark
         ? ThemeData(useMaterial3: true, colorScheme: scheme)
@@ -330,7 +336,7 @@ class AppTheme {
     );
     return base.copyWith(
       colorScheme: scheme,
-      scaffoldBackgroundColor: dark ? const Color(0xFF0C1626) : background,
+      scaffoldBackgroundColor: dark ? const Color(0xFF0F0F0F) : background,
       textTheme: text,
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

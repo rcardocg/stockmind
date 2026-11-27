@@ -7,7 +7,11 @@
 
 import '../screens/warehouse/simple_warehouse_screen.dart';
 import '../screens/settings/settings_screen.dart';
+import '../screens/clinic/camas_screen.dart';
 import '../screens/clinic/referrals_screen.dart';
+import '../screens/clinic/chivo_screen.dart';
+import '../screens/clinic/chivo_patient_screen.dart';
+import '../models/chivo_model.dart';
 import '../screens/organization/organization_forms_screen.dart';
 import '../screens/auth/onboarding_screen.dart';
 
@@ -34,6 +38,9 @@ import '../screens/warehouse/inventory_list_screen.dart';
 import '../screens/warehouse/inventory_qr_screen.dart';
 import '../screens/warehouse/inventory_flow_screen.dart';
 import '../screens/warehouse/register_product_screen.dart';
+import '../screens/warehouse/lote_entrada_screen.dart';
+import '../screens/warehouse/lote_salida_screen.dart';
+import '../screens/warehouse/detalles_screen.dart';
 import '../screens/warehouse/shelves_screen.dart';
 import '../screens/warehouse/warehouse_home_screen.dart';
 import 'route_names.dart';
@@ -122,7 +129,10 @@ class AppRouter {
       if (ctx.consultaOnly &&
           name.startsWith('/warehouse/') &&
           name != RouteNames.INVENTORY_QR &&
-          name != RouteNames.WAREHOUSE_HOME) {
+          name != RouteNames.WAREHOUSE_HOME &&
+          name != RouteNames.LOTE_ENTRADA &&
+          name != RouteNames.LOTE_SALIDA &&
+          name != RouteNames.WAREHOUSE_DETALLES) {
         return SimpleWarehouseScreen(
           initialTab: switch (name) {
             RouteNames.LOTS ||
@@ -159,9 +169,18 @@ class AppRouter {
     RouteNames.INVENTORY_QR: (context) => const InventoryQrScreen(),
     RouteNames.REGISTER_MOVEMENT: (context) =>
         const InventoryFlowScreen(initialTab: 2),
+    RouteNames.LOTE_ENTRADA: (context) => const LoteEntradaScreen(),
+    RouteNames.LOTE_SALIDA: (context) => const LoteSalidaScreen(),
+    RouteNames.WAREHOUSE_DETALLES: (context) => const DetallesScreen(),
 
     // Clinic (con scope temporal por especialidad vía arguments)
     RouteNames.transfers: (context) => const ReferralsScreen(),
+    RouteNames.camasGestion: (context) => const CamasScreen(),
+    RouteNames.chivoCenso: (context) => const ChivoScreen(),
+    RouteNames.chivoDetalle: (context) {
+      final h = ModalRoute.of(context)!.settings.arguments as Hospitalizacion;
+      return ChivoPatientScreen(hospitalizacion: h);
+    },
     RouteNames.clinicalForms: (context) => OrganizationFormsScreen(
       empresaId: OrganizationRepository.context.empresaId,
       sucursalId: OrganizationRepository.context.sucursalId,
