@@ -6,10 +6,13 @@ import '../repositories/referral_repository.dart';
 class TransferAcceptDialog extends StatefulWidget {
   final Map<String, dynamic> row;
   final ReferralRepository repository;
+  /// true = "Ocupado" flow: starts at tomorrow, emphasizes choosing a free slot.
+  final bool busyMode;
   const TransferAcceptDialog({
     super.key,
     required this.row,
     required this.repository,
+    this.busyMode = false,
   });
 
   @override
@@ -42,13 +45,19 @@ class _TransferAcceptDialogState extends State<TransferAcceptDialog> {
     super.initState();
     final destination = widget.row['destino'] as Map;
     final today = DateUtils.dateOnly(DateTime.now());
-    date =
-        DateTime.tryParse(destination['fecha_propuesta']?.toString() ?? '') ??
-        today;
-    if (date.isBefore(today)) date = today;
-    final parts = destination['hora_propuesta']?.toString().split(':');
-    if (parts != null && parts.length >= 2) {
-      time = TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+    if (widget.busyMode) {
+      // Start at tomorrow so the doctor picks an available slot
+      date = today.add(const Duration(days: 1));
+    } else {
+      date =
+          DateTime.tryParse(destination['fecha_propuesta']?.toString() ?? '') ??
+          today;
+      if (date.isBefore(today)) date = today;
+      final parts = destination['hora_propuesta']?.toString().split(':');
+      if (parts != null && parts.length >= 2) {
+        time =
+            TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+      }
     }
     _load();
   }
@@ -89,7 +98,11 @@ class _TransferAcceptDialogState extends State<TransferAcceptDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Aceptar traspaso y confirmar cita'),
+    title: Text(
+      widget.busyMode
+          ? 'Proponer fecha alternativa'
+          : 'Confirmar traspaso y crear cita',
+    ),
     content: SizedBox(
       width: 480,
       child: SingleChildScrollView(
@@ -97,8 +110,10 @@ class _TransferAcceptDialogState extends State<TransferAcceptDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Al aceptar asumirás la atención y se creará tu cita. El servidor comprobará de nuevo la hora antes de confirmar.',
+            Text(
+              widget.busyMode
+                  ? 'No estás disponible en la fecha propuesta. Selecciona cuándo puedes atender al paciente. Se creará una cita en tu agenda.'
+                  : 'Al aceptar asumirás la atención y se creará tu cita. El servidor comprobará de nuevo la hora antes de confirmar.',
             ),
             const Text(
               'Se comprueban inicios ocupados; no hay duración ni jornada registradas.',
@@ -167,7 +182,9 @@ class _TransferAcceptDialogState extends State<TransferAcceptDialog> {
                 'fecha': dateText,
                 'hora': timeText!,
               }),
-        child: const Text('Confirmar traspaso'),
+        child: Text(
+          widget.busyMode ? 'Proponer esta fecha' : 'Confirmar traspaso',
+        ),
       ),
     ],
   );

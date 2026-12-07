@@ -6,27 +6,17 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
-import '../../models/enums.dart';
-import '../../navigation/route_names.dart';
-import '../../providers/auth_provider.dart';
 import '../../utils/password_recovery.dart';
-import '../../providers/development_provider.dart';
 import '../../repositories/organization_repository.dart';
 import '../organization/organization_screen.dart';
 import 'temporary_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({
-    super.key,
-    this.registerInitially = false,
-    this.showDevelopmentAccess = false,
-  });
-  final bool showDevelopmentAccess;
+  const LoginScreen({super.key, this.registerInitially = false});
   final bool registerInitially;
   static bool recovering = false;
   @override
@@ -154,119 +144,88 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       'Si ya tienes cuenta, inicia sesión para continuar con el registro de tu empresa.',
           );
       } else {
-        if (ref.read(developmentRoleProvider) != null)
-          await ref.read(authProvider.notifier).logout();
         await client.auth.signInWithPassword(
           email: email.text.trim(),
           password: password.text,
         );
-        if (widget.showDevelopmentAccess && mounted) {
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            RouteNames.LOGIN,
-            (_) => false,
-          );
-        }
       }
     }, signingIn: !register && !recovery);
-  }
-
-  Future<void> _enterAsDev(UserRole role, {String? scope}) async {
-    FocusScope.of(context).unfocus();
-    try {
-      await ref.read(authProvider.notifier).loginAsDev(role);
-    } catch (e) {
-      if (mounted) setState(() => message = '$e');
-      return;
-    }
-    if (!mounted) return;
-    Navigator.pushNamed(context, switch (role) {
-      UserRole.ADMIN => RouteNames.ADMIN_DASHBOARD,
-      UserRole.WAREHOUSE => RouteNames.WAREHOUSE_HOME,
-      UserRole.CLINIC => RouteNames.CLINIC_HOME,
-      UserRole.UNASSIGNED => RouteNames.LOGIN,
-    }, arguments: scope == null ? null : {'scope': scope});
   }
 
   @override
   Widget build(BuildContext context) {
     if (client.auth.currentUser?.appMetadata['must_change_password'] == true &&
-        !recovery &&
-        !widget.showDevelopmentAccess) {
+        !recovery) {
       return TemporaryPasswordScreen(
         onChanged: () {
           if (mounted) setState(() {});
         },
       );
     }
-    if (client.auth.currentSession != null &&
-        !recovery &&
-        !widget.showDevelopmentAccess)
+    if (client.auth.currentSession != null && !recovery)
       return const OrganizationScreen();
+    const stockyBg = Color(0xFFB4D9F7);
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(gradient: AppTheme.authGradient(context)),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                    side: BorderSide(
-                      color: AppTheme.colors(context).borderSubtle,
+      body: Stack(
+        children: [
+          // ── Fondo completo ──────────────────────────────────────
+          Container(color: stockyBg),
+          // ── Stocky esquina inferior izquierda ───────────────────
+          Positioned(
+            bottom: 0,
+            left: 0,
+            child: Image.asset(
+              'img/stocky_xmas.jpg',
+              height: 280,
+              fit: BoxFit.contain,
+            ),
+          ),
+          // ── Formulario centrado ─────────────────────────────────
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Card(
+                    elevation: 8,
+                    shadowColor: Colors.black26,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.all(
-                      MediaQuery.sizeOf(context).width < 600 ? 16 : 28,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                decoration: const BoxDecoration(
-                                  gradient: AppTheme.primaryGradient,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.inventory_2_rounded,
-                                  size: 34,
-                                  color: Colors.white,
-                                ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Column(
+                          children: [
+                            Text(
+                              'StockMind',
+                              style: TextStyle(
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.colors(context).textPrimary,
                               ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'StockMind',
-                                style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              recovery
+                                  ? 'Restablecer contraseña'
+                                  : register
+                                  ? 'Crear cuenta'
+                                  : 'Gestión Modular de Almacén y Clínica',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppTheme.colors(context).textSecondary,
+                                fontSize: 13,
                               ),
-                              const SizedBox(height: 6),
-                              Text(
-                                recovery
-                                    ? 'Restablecer contraseña'
-                                    : register
-                                    ? 'Crear cuenta'
-                                    : 'Gestión Modular de Almacén y Clínica',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: AppTheme.colors(context).textSecondary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 24),
+                      ),
+                      const SizedBox(height: 24),
                         if (!recovery)
                           TextField(
                             controller: email,
@@ -371,93 +330,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   }),
                             child: const Text('Olvidé mi contraseña'),
                           ),
-                        if (kDebugMode && !recovery) ...[
-                          const SizedBox(height: 24),
-                          const Divider(),
-                          Text(
-                            'DEV LOGIN · NO TOCAR',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.colors(context).warning,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Acceso rápido a los perfiles para visualizar las pantallas y el proceso.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.colors(context).textSecondary,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          for (final entry in const [
-                            (
-                              role: UserRole.CLINIC,
-                              icon: Icons.local_hospital_outlined,
-                            ),
-                            (
-                              role: UserRole.WAREHOUSE,
-                              icon: Icons.warehouse_outlined,
-                            ),
-                            (
-                              role: UserRole.ADMIN,
-                              icon: Icons.admin_panel_settings_outlined,
-                            ),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: OutlinedButton.icon(
-                                onPressed: busy
-                                    ? null
-                                    : () => _enterAsDev(entry.role),
-                                icon: Icon(entry.icon, size: 18),
-                                label: Text('Entrar como ${entry.role.name}'),
-                              ),
-                            ),
-                          const Divider(),
-                          OutlinedButton.icon(
-                            onPressed: busy
-                                ? null
-                                : () => _enterAsDev(
-                                    UserRole.CLINIC,
-                                    scope: 'gine',
-                                  ),
-                            icon: const Icon(Icons.pregnant_woman_rounded),
-                            label: const Text('Módulo Clínico Ginecología'),
-                          ),
-                          const SizedBox(height: 8),
-                          OutlinedButton.icon(
-                            onPressed: busy
-                                ? null
-                                : () => _enterAsDev(
-                                    UserRole.CLINIC,
-                                    scope: 'emer',
-                                  ),
-                            icon: const Icon(Icons.emergency_rounded),
-                            label: const Text('Módulo Clínico Emergencia'),
-                          ),
-                          if (widget.showDevelopmentAccess &&
-                              client.auth.currentSession != null)
-                            TextButton(
-                              onPressed: () async {
-                                if (ref.read(developmentRoleProvider) != null)
-                                  await ref
-                                      .read(authProvider.notifier)
-                                      .logout();
-                                if (mounted)
-                                  Navigator.pushNamedAndRemoveUntil(
-                                    context,
-                                    RouteNames.LOGIN,
-                                    (_) => false,
-                                  );
-                              },
-                              child: const Text('Volver a Mi organización'),
-                            ),
-                        ],
                         if (message.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           Container(
@@ -485,6 +357,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+        ],
       ),
     );
   }

@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/models/enums.dart';
-import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/screens/organization/organization_screen.dart';
 import 'package:stockmind/screens/organization/organization_overview.dart';
 import 'package:stockmind/widgets/warehouse_bento.dart';
@@ -29,7 +28,6 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              developmentRoleProvider.overrideWith((ref) => UserRole.ADMIN),
             ],
             child: MaterialApp(
               theme: dark ? AppTheme.darkTheme() : AppTheme.lightTheme(),

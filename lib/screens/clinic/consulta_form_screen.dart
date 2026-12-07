@@ -18,7 +18,6 @@ import '../../models/consulta_model.dart';
 import '../../models/especialidad_tipo.dart';
 import '../../models/patient_model.dart';
 import '../../providers/appointment_provider.dart';
-import '../../providers/development_provider.dart';
 import '../../providers/consulta_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../utils/app_logger.dart';
@@ -1100,7 +1099,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                                 ? 'Referencia histórica a especialidad: ${espLista.where((e) => e.id == _derivadoAEspecialidadId).firstOrNull?.nombre ?? 'especialidad registrada'}. Para coordinar otra referencia, registre una nueva atención.'
                                 : 'Referencia guardada: ${_referenceDestination!['sucursal_nombre']} · ${_referenceDestination!['especialidad_nombre']} · ${_referenceDestination!['medico_email']} · ${_referenceDestination!['fecha_propuesta']}. Disponibilidad sin confirmar; no se reservó cita.',
                           )
-                        : ref.watch(developmentRoleProvider) != null
+                        : false
                         ? const Text(
                             'La consulta de agenda requiere una sesión y clínica autorizadas.',
                           )

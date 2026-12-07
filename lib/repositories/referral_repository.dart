@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../providers/development_provider.dart';
 import 'organization_repository.dart';
 
 /// All access and transitions are authorized by the server, including context.
@@ -84,8 +83,7 @@ final referralRepositoryProvider = Provider((ref) => ReferralRepository());
 final referralsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
       final context = ref.watch(organizationContextProvider);
-      if (ref.watch(developmentRoleProvider) != null ||
-          (context?.medico != true && context?.agenda != true) ||
+      if ((context?.medico != true && context?.agenda != true) ||
           context?.clinicaDisponible != true) {
         return [];
       }
@@ -94,8 +92,7 @@ final referralsProvider =
 final referredRecordProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, String>((ref, patientId) {
       final context = ref.watch(organizationContextProvider);
-      if (ref.watch(developmentRoleProvider) != null ||
-          (context?.medico != true && context?.agenda != true) ||
+      if ((context?.medico != true && context?.agenda != true) ||
           context?.clinicaDisponible != true) {
         throw StateError(
           'Inicie sesión como médico o asistente en una clínica autorizada.',

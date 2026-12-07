@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +11,6 @@ import '../navigation/route_names.dart';
 import '../navigation/clinical_navigation.dart';
 import '../navigation/warehouse_navigation.dart';
 import '../models/especialidad_tipo.dart';
-import '../providers/development_provider.dart';
 import '../repositories/organization_repository.dart';
 
 export '../navigation/clinical_navigation.dart' show ClinicalSection;
@@ -97,15 +95,11 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
   @override
   Widget build(BuildContext context) {
     final page = widget.page;
-    final development = kDebugMode ? ref.watch(developmentRoleProvider) : null;
-    final organization = development == null
-        ? (ref.watch(organizationContextProvider) ?? OrganizationRepository.current)
-        : null;
+    final organization =
+        ref.watch(organizationContextProvider) ?? OrganizationRepository.current;
     final collapsed = ref.watch(_sidebarCollapsedProvider);
     final esMedico =
-        development == UserRole.CLINIC ||
-        (organization?.medico == true) ||
-        (organization?.administrador == true);
+        (organization?.medico == true) || (organization?.administrador == true);
     final clinicalSections = ClinicalSection.visibles(medico: esMedico);
     final activeSection =
         page.clinicalSection ??
@@ -132,10 +126,8 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
     // La pantalla de organización solo es accesible a admins (lo garantiza el guard de rutas),
     // así que mostramos la navegación completa aunque el contexto aún no esté seleccionado.
     final companyAdmin =
-        development == UserRole.ADMIN ||
-        (development == null && organization?.administrador == true) ||
-        (development == null &&
-            page.module == AppModule.organization &&
+        organization?.administrador == true ||
+        (page.module == AppModule.organization &&
             Supabase.instance.client.auth.currentSession != null);
     final entries = <_ShellDestination>[
       if (companyAdmin)
@@ -146,7 +138,6 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
           RouteNames.ADMIN_DASHBOARD,
         ),
       if (companyAdmin ||
-          development == UserRole.CLINIC ||
           ((organization?.medico == true || organization?.agenda == true) &&
               organization?.clinicaDisponible == true))
         for (final section in clinicalSections)
@@ -168,9 +159,7 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
           Icons.assignment_outlined,
           RouteNames.clinicalForms,
         ),
-      if (companyAdmin ||
-          development == UserRole.WAREHOUSE ||
-          organization?.warehouse == true)
+      if (companyAdmin || organization?.warehouse == true)
         for (final section in WarehouseSection.values)
           _ShellDestination(
             AppModule.warehouse,
@@ -179,6 +168,13 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
             section.route,
             section: section,
           ),
+      if (companyAdmin || organization?.warehouse == true)
+        const _ShellDestination(
+          AppModule.warehouse,
+          'Solicitudes',
+          Icons.notifications_active_outlined,
+          RouteNames.solicitudesBodega,
+        ),
       const _ShellDestination(
         AppModule.settings,
         'Configuración',

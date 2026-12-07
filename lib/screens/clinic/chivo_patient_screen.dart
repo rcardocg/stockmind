@@ -2,25 +2,30 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
 import '../../models/chivo_model.dart';
 import '../../models/inventory_qr.dart';
+import '../../navigation/route_names.dart';
+import '../../providers/solicitud_insumo_provider.dart';
 import '../../repositories/chivo_repository.dart';
+import '../../repositories/organization_repository.dart';
 import '../../screens/warehouse/qr_scanner_screen.dart';
 import '../../widgets/application_scaffold.dart';
 import '../../widgets/clinical_layout.dart';
+import '../../widgets/custom_app_bar.dart';
 
-class ChivoPatientScreen extends StatefulWidget {
+class ChivoPatientScreen extends ConsumerStatefulWidget {
   const ChivoPatientScreen({super.key, required this.hospitalizacion});
 
   final Hospitalizacion hospitalizacion;
 
   @override
-  State<ChivoPatientScreen> createState() => _ChivoPatientScreenState();
+  ConsumerState<ChivoPatientScreen> createState() => _ChivoPatientScreenState();
 }
 
-class _ChivoPatientScreenState extends State<ChivoPatientScreen> {
+class _ChivoPatientScreenState extends ConsumerState<ChivoPatientScreen> {
   final _repo = ChivoRepository();
   Hospitalizacion get _h => widget.hospitalizacion;
 
@@ -138,6 +143,10 @@ class _ChivoPatientScreenState extends State<ChivoPatientScreen> {
   bool _procLoading = false;
   bool _procLoaded = false;
 
+  List<ChivoMedico> _medicos = [];
+  bool _medLoading = false;
+  bool _medLoaded = false;
+
   // ── Loaders ──────────────────────────────────────────────────────────────────
 
   Future<void> _loadDiagnosticos() async {
@@ -217,6 +226,16 @@ class _ChivoPatientScreenState extends State<ChivoPatientScreen> {
       if (mounted) setState(() => _procedimientos = data);
     } finally {
       if (mounted) setState(() { _procLoading = false; _procLoaded = true; });
+    }
+  }
+
+  Future<void> _loadMedicos() async {
+    setState(() => _medLoading = true);
+    try {
+      final data = await _repo.medicosTratantes(_h.id);
+      if (mounted) setState(() => _medicos = data);
+    } finally {
+      if (mounted) setState(() { _medLoading = false; _medLoaded = true; });
     }
   }
 
@@ -577,229 +596,308 @@ class _ChivoPatientScreenState extends State<ChivoPatientScreen> {
   Widget build(BuildContext context) {
     final nombre = _h.pacienteNombre ?? 'Paciente';
     final expediente = _h.pacienteExpediente ?? '';
+    final colors = AppTheme.colors(context);
 
-    return ApplicationScaffold(
-      module: AppModule.clinic,
-      appBar: AppBar(
-        title: Column(
+    // ── Location card (left column in wide layout) ────────────────────────────
+    final locationCard = Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(nombre, style: const TextStyle(fontSize: 16)),
-            if (expediente.isNotEmpty)
-              Text(
-                expediente,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
-              ),
+            Row(
+              children: [
+                Icon(Icons.bed_outlined, size: 15, color: colors.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Ubicación e ingreso',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: .04,
+                    ),
+                  ),
+                ),
+                IconButton.outlined(
+                  tooltip: 'Escanear QR de cama',
+                  iconSize: 18,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  padding: const EdgeInsets.all(6),
+                  icon: const Icon(Icons.qr_code_scanner_outlined),
+                  onPressed: _escanearQrCama,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _InfoChip(label: 'Cama', value: _camaCodigoActual ?? 'Sin asignar'),
+                if (_h.habitacionCodigo != null)
+                  _InfoChip(label: 'Habitación', value: _h.habitacionCodigo!),
+                _InfoChip(label: 'Ingreso', value: _formatDate(_h.ingresoEn)),
+              ],
+            ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Dar de alta',
-            icon: const Icon(Icons.exit_to_app_outlined),
+      ),
+    );
+
+    // ── Clinical sections (right column) ──────────────────────────────────────
+    final sections = <Widget>[
+      _ChivoSection(
+        icon: Icons.medical_information_outlined,
+        title: 'Diagnósticos',
+        badgeCount: _dxLoaded ? _diagnosticos.length : null,
+        initiallyExpanded: true,
+        onExpand: () { if (!_dxLoaded) _loadDiagnosticos(); },
+        loading: _dxLoading,
+        onAdd: _addDiagnostico,
+        emptyText: 'Sin registros',
+        children: _diagnosticos.map((d) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(d.descripcion),
+          subtitle: d.estado != null ? Text(d.estado!) : null,
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            onPressed: () async {
+              try {
+                await _repo.deleteDiagnostico(d.id);
+                if (mounted) setState(() => _diagnosticos.remove(d));
+              } catch (e) {
+                if (mounted) _snack('Error al eliminar diagnóstico: $e');
+              }
+            },
+          ),
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.monitor_heart_outlined,
+        title: 'Signos vitales',
+        badgeCount: _vitLoaded ? _vitales.length : null,
+        onExpand: () { if (!_vitLoaded) _loadVitales(); },
+        loading: _vitLoading,
+        onAdd: _addVitales,
+        emptyText: 'Sin registros',
+        children: _vitales.map((sv) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(sv.resumen),
+          subtitle: Text(_formatDateTime(sv.medidoEn)),
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.science_outlined,
+        title: 'Laboratorios',
+        badgeCount: _labLoaded ? _labs.length : null,
+        onExpand: () { if (!_labLoaded) _loadLabs(); },
+        loading: _labLoading,
+        onAdd: _addLab,
+        emptyText: 'Sin registros',
+        children: _labs.map((lab) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(lab.nombreEstudio),
+          subtitle: lab.resultado != null
+              ? Text('${lab.resultado}${lab.unidad != null ? ' ${lab.unidad}' : ''}')
+              : null,
+          trailing: Text(
+            lab.fechaMuestra != null ? _formatDate(lab.fechaMuestra!) : '',
+            style: AppTheme.styles(context).supportingText,
+          ),
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.restaurant_outlined,
+        title: 'Dieta y soluciones',
+        onExpand: () { if (!_dietaLoaded) _loadDieta(); },
+        loading: _dietaLoading,
+        addLabel: 'Editar',
+        onAdd: _editDieta,
+        emptyText: 'Sin registros',
+        children: _dieta != null
+            ? [Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_dieta!))]
+            : [],
+      ),
+      _ChivoSection(
+        icon: Icons.star_outline_rounded,
+        title: 'Especiales',
+        badgeCount: _espLoaded ? _especiales.length : null,
+        onExpand: () { if (!_espLoaded) _loadEspeciales(); },
+        loading: _espLoading,
+        onAdd: _addEspecial,
+        emptyText: 'Sin registros',
+        children: _especiales.map((e) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(e['descripcion'] as String),
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline, size: 18),
+            onPressed: () async {
+              try {
+                await _repo.deleteEspecial(e['id'] as String);
+                if (mounted) setState(() => _especiales.remove(e));
+              } catch (err) {
+                if (mounted) _snack('Error al eliminar especial: $err');
+              }
+            },
+          ),
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.medication_outlined,
+        title: 'Tratamiento',
+        onExpand: () { if (!_tratLoaded) _loadTratamiento(); },
+        loading: _tratLoading,
+        addLabel: 'Editar',
+        onAdd: _editTratamiento,
+        emptyText: 'Sin registros',
+        children: _tratamiento != null
+            ? [Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_tratamiento!))]
+            : [],
+      ),
+      _ChivoSection(
+        icon: Icons.checklist_outlined,
+        title: 'Pendientes',
+        badgeCount: _pendLoaded ? _pendientes.where((p) => p.activo).length : null,
+        onExpand: () { if (!_pendLoaded) _loadPendientes(); },
+        loading: _pendLoading,
+        onAdd: _addPendiente,
+        emptyText: 'Sin registros',
+        children: _pendientes.map((p) => CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: !p.activo,
+          title: Text(
+            p.descripcion,
+            style: TextStyle(decoration: !p.activo ? TextDecoration.lineThrough : null),
+          ),
+          subtitle: p.venceEn != null ? Text('Vence: ${_formatDate(p.venceEn!)}') : null,
+          onChanged: (v) async {
+            final nuevoEstado = (v == true) ? 'completed' : 'pending';
+            try {
+              await _repo.updatePendienteEstado(p.id, nuevoEstado);
+              if (mounted) _loadPendientes();
+            } catch (e) {
+              if (mounted) _snack('Error al actualizar pendiente: $e');
+            }
+          },
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.engineering_outlined,
+        title: 'Procedimientos',
+        badgeCount: _procLoaded ? _procedimientos.length : null,
+        onExpand: () { if (!_procLoaded) _loadProcedimientos(); },
+        loading: _procLoading,
+        onAdd: _addProcedimiento,
+        emptyText: 'Sin registros',
+        children: _procedimientos.map((proc) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(proc.descripcion),
+          subtitle: Text(_formatDateTime(proc.realizadoEn)),
+        )).toList(),
+      ),
+      _ChivoSection(
+        icon: Icons.people_outline,
+        title: 'Médicos tratantes',
+        badgeCount: _medLoaded ? _medicos.length : null,
+        onExpand: () { if (!_medLoaded) _loadMedicos(); },
+        loading: _medLoading,
+        onAdd: null,
+        emptyText: 'Sin registros',
+        children: _medicos.map((m) => _MedicoTratanteTile(medico: m)).toList(),
+      ),
+      _InsumosSolicitadosSection(hospitalizacion: _h),
+    ];
+
+    // ── Sub-header: expediente + dar de alta ──────────────────────────────────
+    final subHeader = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (expediente.isNotEmpty)
+                  Text('Exp. $expediente', style: AppTheme.styles(context).supportingText),
+                if (_h.motivoIngreso != null)
+                  Text(
+                    _h.motivoIngreso!,
+                    style: AppTheme.styles(context).supportingText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+              side: BorderSide(color: Theme.of(context).colorScheme.error.withValues(alpha: 0.5)),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              textStyle: const TextStyle(fontSize: 13),
+            ),
             onPressed: _darDeAlta,
+            icon: const Icon(Icons.exit_to_app_outlined, size: 16),
+            label: const Text('Dar de alta'),
           ),
         ],
       ),
+    );
+
+    return ApplicationScaffold(
+      module: AppModule.clinic,
+      appBar: CustomAppBar(title: nombre),
       body: ClinicalContent(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 40),
-          children: [
-            // ── Header: location + admission ──────────────────────────────────
-            _SectionHeader(
-              icon: Icons.bed_outlined,
-              title: 'Ubicación e ingreso',
-              trailing: IconButton.outlined(
-                tooltip: 'Escanear QR de cama',
-                icon: const Icon(Icons.qr_code_scanner_outlined, size: 20),
-                onPressed: _escanearQrCama,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  _InfoChip(label: 'Cama', value: _camaCodigoActual ?? 'Sin asignar'),
-                  if (_h.habitacionCodigo != null)
-                    _InfoChip(label: 'Habitación', value: _h.habitacionCodigo!),
-                  _InfoChip(
-                    label: 'Ingreso',
-                    value: _formatDate(_h.ingresoEn),
-                  ),
-                  if (_h.motivoIngreso != null)
-                    _InfoChip(label: 'Motivo', value: _h.motivoIngreso!),
-                ],
-              ),
-            ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final twoCol = constraints.maxWidth > 580;
 
-            const Divider(height: 24),
-
-            // ── Diagnósticos ──────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.medical_information_outlined,
-              title: 'Diagnósticos',
-              badgeCount: _dxLoaded ? _diagnosticos.length : null,
-              initiallyExpanded: true,
-              onExpand: () { if (!_dxLoaded) _loadDiagnosticos(); },
-              loading: _dxLoading,
-              onAdd: _addDiagnostico,
-              emptyText: 'Sin diagnósticos registrados',
-              children: _diagnosticos.map((d) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(d.descripcion),
-                subtitle: d.estado != null ? Text(d.estado!) : null,
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  onPressed: () async {
-                    await _repo.deleteDiagnostico(d.id);
-                    setState(() => _diagnosticos.remove(d));
-                  },
+            if (twoCol) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    subHeader,
+                    const Divider(height: 8),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(width: 272, child: locationCard),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: sections,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              )).toList(),
-            ),
+              );
+            }
 
-            // ── Signos Vitales ────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.monitor_heart_outlined,
-              title: 'Signos vitales',
-              badgeCount: _vitLoaded ? _vitales.length : null,
-              onExpand: () { if (!_vitLoaded) _loadVitales(); },
-              loading: _vitLoading,
-              onAdd: _addVitales,
-              emptyText: 'Sin signos vitales registrados',
-              children: _vitales.map((sv) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(sv.resumen),
-                subtitle: Text(_formatDateTime(sv.medidoEn)),
-              )).toList(),
-            ),
-
-            // ── Laboratorios ──────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.science_outlined,
-              title: 'Laboratorios',
-              badgeCount: _labLoaded ? _labs.length : null,
-              onExpand: () { if (!_labLoaded) _loadLabs(); },
-              loading: _labLoading,
-              onAdd: _addLab,
-              emptyText: 'Sin estudios registrados',
-              children: _labs.map((lab) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(lab.nombreEstudio),
-                subtitle: lab.resultado != null
-                    ? Text('${lab.resultado}${lab.unidad != null ? ' ${lab.unidad}' : ''}')
-                    : null,
-                trailing: Text(
-                  lab.fechaMuestra != null ? _formatDate(lab.fechaMuestra!) : '',
-                  style: AppTheme.styles(context).supportingText,
+            // Single column (mobile)
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 40),
+              children: [
+                subHeader,
+                const Divider(height: 8),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  child: locationCard,
                 ),
-              )).toList(),
-            ),
-
-            // ── Dieta y soluciones ────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.restaurant_outlined,
-              title: 'Dieta y soluciones',
-              onExpand: () { if (!_dietaLoaded) _loadDieta(); },
-              loading: _dietaLoading,
-              addLabel: 'Editar',
-              onAdd: _editDieta,
-              emptyText: 'Sin dieta registrada',
-              children: _dieta != null
-                  ? [Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(_dieta!),
-                    )]
-                  : [],
-            ),
-
-            // ── Especiales ────────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.star_outline_rounded,
-              title: 'Especiales',
-              badgeCount: _espLoaded ? _especiales.length : null,
-              onExpand: () { if (!_espLoaded) _loadEspeciales(); },
-              loading: _espLoading,
-              onAdd: _addEspecial,
-              emptyText: 'Sin indicaciones especiales',
-              children: _especiales.map((e) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(e['descripcion'] as String),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  onPressed: () async {
-                    await _repo.deleteEspecial(e['id'] as String);
-                    setState(() => _especiales.remove(e));
-                  },
-                ),
-              )).toList(),
-            ),
-
-            // ── Tratamiento ───────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.medication_outlined,
-              title: 'Tratamiento',
-              onExpand: () { if (!_tratLoaded) _loadTratamiento(); },
-              loading: _tratLoading,
-              addLabel: 'Editar',
-              onAdd: _editTratamiento,
-              emptyText: 'Sin tratamiento registrado',
-              children: _tratamiento != null
-                  ? [Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(_tratamiento!),
-                    )]
-                  : [],
-            ),
-
-            // ── Pendientes ────────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.checklist_outlined,
-              title: 'Pendientes',
-              badgeCount: _pendLoaded
-                  ? _pendientes.where((p) => p.activo).length
-                  : null,
-              onExpand: () { if (!_pendLoaded) _loadPendientes(); },
-              loading: _pendLoading,
-              onAdd: _addPendiente,
-              emptyText: 'Sin pendientes',
-              children: _pendientes.map((p) => CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: !p.activo,
-                title: Text(
-                  p.descripcion,
-                  style: TextStyle(
-                    decoration: !p.activo ? TextDecoration.lineThrough : null,
-                  ),
-                ),
-                subtitle: p.venceEn != null
-                    ? Text('Vence: ${_formatDate(p.venceEn!)}')
-                    : null,
-                onChanged: (v) async {
-                  final nuevoEstado = (v == true) ? 'completed' : 'pending';
-                  await _repo.updatePendienteEstado(p.id, nuevoEstado);
-                  _loadPendientes();
-                },
-              )).toList(),
-            ),
-
-            // ── Procedimientos ────────────────────────────────────────────────
-            _ChivoSection(
-              icon: Icons.engineering_outlined,
-              title: 'Procedimientos',
-              badgeCount: _procLoaded ? _procedimientos.length : null,
-              onExpand: () { if (!_procLoaded) _loadProcedimientos(); },
-              loading: _procLoading,
-              onAdd: _addProcedimiento,
-              emptyText: 'Sin procedimientos registrados',
-              children: _procedimientos.map((proc) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(proc.descripcion),
-                subtitle: Text(_formatDateTime(proc.realizadoEn)),
-              )).toList(),
-            ),
-          ],
+                const SizedBox(height: 4),
+                ...sections,
+              ],
+            );
+          },
         ),
       ),
     );
@@ -811,6 +909,81 @@ class _ChivoPatientScreenState extends State<ChivoPatientScreen> {
 
   String _formatDateTime(DateTime dt) {
     return '${_formatDate(dt)} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+// ── Insumos solicitados (clinical supply requests for this hospitalization) ───
+
+class _InsumosSolicitadosSection extends ConsumerWidget {
+  const _InsumosSolicitadosSection({required this.hospitalizacion});
+  final Hospitalizacion hospitalizacion;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctx = OrganizationRepository.current;
+    final esMedico = ctx?.medico == true || ctx?.administrador == true;
+    if (!esMedico) return const SizedBox.shrink();
+
+    final async = ref.watch(solicitudesMedicaProvider);
+
+    return async.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (todas) {
+        final mine = todas
+            .where((s) =>
+                s.hospitalizacionId == hospitalizacion.id &&
+                s.estado != 'cancelado')
+            .toList();
+        final activas = mine.where((s) => s.estado != 'despachado').length;
+
+        return _ChivoSection(
+          icon: Icons.medication_outlined,
+          title: 'Insumos solicitados',
+          badgeCount: activas > 0 ? activas : null,
+          onExpand: () {},
+          loading: false,
+          onAdd: () => Navigator.of(context).pushNamed(
+            RouteNames.solicitarInsumo,
+            arguments: {'hospitalizacion': hospitalizacion},
+          ),
+          addLabel: 'Solicitar',
+          emptyText: 'Sin solicitudes activas',
+          children: mine
+              .map(
+                (s) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.displayNombre),
+                  subtitle: Text('${s.cantidad} ${s.displayUnidad}'),
+                  trailing: _SolicitudEstadoChip(estado: s.estado),
+                ),
+              )
+              .toList(),
+        );
+      },
+    );
+  }
+}
+
+class _SolicitudEstadoChip extends StatelessWidget {
+  const _SolicitudEstadoChip({required this.estado});
+  final String estado;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (label, color) = switch (estado) {
+      'pendiente' => ('Pendiente', scheme.error),
+      'preparando' => ('Preparando', scheme.primary),
+      'despachado' => ('En camino', Colors.green),
+      _ => (estado, scheme.outline),
+    };
+    return Chip(
+      label: Text(label, style: TextStyle(fontSize: 11, color: color)),
+      side: BorderSide(color: color.withValues(alpha: 0.4)),
+      backgroundColor: color.withValues(alpha: 0.08),
+      padding: EdgeInsets.zero,
+    );
   }
 }
 
@@ -835,7 +1008,7 @@ class _ChivoSection extends StatefulWidget {
   final String title;
   final VoidCallback onExpand;
   final bool loading;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final List<Widget> children;
   final String emptyText;
   final int? badgeCount;
@@ -856,89 +1029,105 @@ class _ChivoSectionState extends State<_ChivoSection> {
     if (_expanded) WidgetsBinding.instance.addPostFrameCallback((_) => widget.onExpand());
   }
 
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+    if (_expanded) widget.onExpand();
+  }
+
+  String get _subtitle {
+    final badge = widget.badgeCount;
+    if (badge == null || badge == 0) return widget.emptyText;
+    return '$badge registro${badge == 1 ? '' : 's'}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final badge = widget.badgeCount;
     final colors = AppTheme.colors(context);
-    return ExpansionTile(
-      initiallyExpanded: widget.initiallyExpanded,
-      leading: Icon(widget.icon, color: colors.primary),
-      title: Row(
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.title),
-          if (badge != null && badge > 0) ...[
-            const SizedBox(width: 8),
-            Badge(label: Text('$badge')),
-          ],
-        ],
-      ),
-      onExpansionChanged: (expanded) {
-        _expanded = expanded;
-        if (expanded) widget.onExpand();
-      },
-      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      children: [
-        if (widget.loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: LinearProgressIndicator(),
-          )
-        else if (widget.children.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              widget.emptyText,
-              style: AppTheme.styles(context).supportingText,
-            ),
-          )
-        else
-          ...widget.children,
-        const SizedBox(height: 4),
-        TextButton.icon(
-          onPressed: widget.onAdd,
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(widget.addLabel),
-        ),
-      ],
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.icon,
-    required this.title,
-    this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppTheme.colors(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: colors.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w600,
+          // ── Header ──────────────────────────────────────────────────────────
+          InkWell(
+            onTap: _toggle,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              widget.title,
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (badge != null && badge > 0) ...[
+                              const SizedBox(width: 8),
+                              Badge(label: Text('$badge')),
+                            ],
+                          ],
+                        ),
+                        if (!_expanded) ...[
+                          const SizedBox(height: 2),
+                          Text(_subtitle, style: AppTheme.styles(context).supportingText),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (_expanded && widget.onAdd != null)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: widget.onAdd,
+                      child: Text('+ ${widget.addLabel}'),
+                    ),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: colors.primary),
+                  ),
+                ],
               ),
             ),
           ),
-          if (trailing != null) trailing!,
+          // ── Expanded content ─────────────────────────────────────────────────
+          if (_expanded) ...[
+            Divider(height: 1, thickness: 1, indent: 16, endIndent: 16),
+            if (widget.loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: LinearProgressIndicator(),
+              )
+            else if (widget.children.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                child: Text(widget.emptyText, style: AppTheme.styles(context).supportingText),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+              ),
+          ],
         ],
       ),
     );
   }
 }
+
+
 
 class _InfoChip extends StatelessWidget {
   const _InfoChip({required this.label, required this.value});
@@ -964,6 +1153,85 @@ class _InfoChip extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _MedicoTratanteTile extends StatelessWidget {
+  const _MedicoTratanteTile({required this.medico});
+  final ChivoMedico medico;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.colors(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: colors.primary.withValues(alpha: 0.1),
+            child: Text(
+              medico.nombre.isNotEmpty ? medico.nombre[0].toUpperCase() : '?',
+              style: TextStyle(
+                color: colors.primary,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        medico.nombre,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: medico.esResponsable ? FontWeight.w600 : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                    if (medico.esResponsable)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'Responsable',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (medico.email != null)
+                  Text(
+                    medico.email!,
+                    style: AppTheme.styles(context).supportingText,
+                  ),
+                if (medico.ultimaActividad != null)
+                  Text(
+                    'Última actividad: ${_formatDate(medico.ultimaActividad!)}',
+                    style: AppTheme.styles(context).supportingText,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDate(DateTime dt) {
+    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+  }
 }
 
 class _VitalField extends StatelessWidget {

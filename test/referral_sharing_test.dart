@@ -12,7 +12,6 @@ import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/models/enums.dart';
 import 'package:stockmind/models/appointment_model.dart';
 import 'package:stockmind/models/patient_model.dart';
-import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/repositories/organization_repository.dart';
 import 'package:stockmind/repositories/referral_repository.dart';
 import 'package:stockmind/screens/clinic/referrals_screen.dart';
@@ -196,9 +195,6 @@ Future<ProviderContainer> _open(
     overrides: [
       referralRepositoryProvider.overrideWithValue(repo),
       organizationContextProvider.overrideWith((ref) => _context),
-      developmentRoleProvider.overrideWith(
-        (ref) => dev ? UserRole.CLINIC : null,
-      ),
     ],
   );
   addTearDown(container.dispose);

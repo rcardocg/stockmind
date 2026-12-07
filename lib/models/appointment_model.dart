@@ -35,12 +35,7 @@ class Appointment {
     this.consultaId,
     this.fechaCreacion,
     this.fechaActualizacion,
-  }) {
-    assert(id.isNotEmpty, 'El id no puede estar vacío');
-    assert(patientId.isNotEmpty, 'El patientId es obligatorio');
-    assert(especialidadId.isNotEmpty, 'La especialidad es obligatoria');
-    assert(horaCita.isNotEmpty, 'La hora de la cita es obligatoria');
-  }
+  });
 
   /// Helper de compatibilidad para getters comunes
   DateTime get fecha => fechaCita;
@@ -60,7 +55,7 @@ class Appointment {
       id: json['id'] as String? ?? '',
       patientId: json['paciente_id'] as String? ?? '',
       especialidadId: json['especialidad_id'] as String? ?? '',
-      medicoId: json['medico_id'] as String?,
+      medicoId: (json['medico_usuario_id'] ?? json['medico_id']) as String?,
       fechaCita: fechaRaw != null
           ? (DateTime.tryParse(fechaRaw as String) ?? DateTime(2000, 1, 1))
           : DateTime(2000, 1, 1),
@@ -78,17 +73,18 @@ class Appointment {
   }
 
   Map<String, dynamic> toJson() {
-    return {
+    final map = <String, dynamic>{
       'id': id,
       'paciente_id': patientId,
       'especialidad_id': especialidadId,
-      'medico_id': medicoId,
       'fecha_cita': '${fechaCita.year.toString().padLeft(4, '0')}-${fechaCita.month.toString().padLeft(2, '0')}-${fechaCita.day.toString().padLeft(2, '0')}',
       'hora_cita': horaCita,
       'motivo': motivo,
       'estado': estado,
       'consulta_id': consultaId,
     };
+    if (medicoId != null) map['medico_usuario_id'] = medicoId;
+    return map;
   }
 
   Appointment copyWith({

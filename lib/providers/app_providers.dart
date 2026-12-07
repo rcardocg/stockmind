@@ -6,10 +6,6 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/foundation.dart';
-
-import '../services/development_data_service.dart';
-import 'development_provider.dart';
 
 import '../repositories/appointment_repository.dart';
 import '../repositories/auth_repository.dart';
@@ -30,8 +26,6 @@ import '../repositories/organization_repository.dart';
 /// Cliente Supabase (instancia única global).
 final supabaseServiceProvider = Provider<SupabaseService>((ref) {
   ref.watch(organizationContextProvider);
-  if (kDebugMode && ref.watch(developmentRoleProvider) != null)
-    return DevelopmentDataService();
   return SupabaseService();
 });
 

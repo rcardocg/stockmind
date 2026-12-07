@@ -29,7 +29,7 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
   String? clinic, specialty, doctor;
   DateTime date = DateTime.now();
   TimeOfDay? proposedTime;
-  String reason = '', error = '';
+  String reason = '', error = '', urgency = 'media';
   bool loadingDirectory = true, loadingOccupation = false;
   int request = 0;
 
@@ -65,7 +65,7 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
               'medico_usuario_id': doctor,
               'fecha_propuesta': dateText,
               'hora_propuesta': timeText,
-              'motivo': reason.trim(),
+              'motivo': 'Urgencia: $urgency. ${reason.trim()}',
             },
     );
   }
@@ -304,6 +304,25 @@ class _ReferralAgendaSectionState extends State<ReferralAgendaSection>
             const Text(
               'La hora de inicio ya está ocupada. Proponga otra hora o consulte otra fecha.',
             ),
+          const SizedBox(height: 12),
+          const Text(
+            'Urgencia',
+            style: TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'alta', label: Text('Alta')),
+              ButtonSegment(value: 'media', label: Text('Media')),
+              ButtonSegment(value: 'baja', label: Text('Baja')),
+            ],
+            selected: {urgency},
+            onSelectionChanged: (s) {
+              setState(() => urgency = s.first);
+              _emit();
+            },
+          ),
+          const SizedBox(height: 12),
           TextFormField(
             maxLines: 2,
             maxLength: 1000,

@@ -8,10 +8,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-
-import 'providers/development_provider.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -76,7 +72,10 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
     subscription = Supabase.instance.client.auth.onAuthStateChange.listen((
       event,
     ) {
-      if (event.event == AuthChangeEvent.signedOut ||
+      if (event.event == AuthChangeEvent.signedIn ||
+          event.event == AuthChangeEvent.tokenRefreshed) {
+        ref.read(authProvider.notifier).loadCurrentUser();
+      } else if (event.event == AuthChangeEvent.signedOut ||
           event.event == AuthChangeEvent.passwordRecovery) {
         if (event.event == AuthChangeEvent.passwordRecovery) {
           LoginScreen.recovering = true;
@@ -125,57 +124,11 @@ class _StockMindAppState extends ConsumerState<StockMindApp> {
         debugShowCheckedModeBanner: false,
         builder: (context, child) {
           // Reserve the system navigation area for every route, including dialogs.
-          // SafeArea removes the consumed padding; nested SafeAreas do not add it twice.
-          // Keyboard insets stay intact so each Scaffold/Dialog can resize normally.
-          final safeContent = SafeArea(
+          return SafeArea(
             top: true,
             left: false,
             right: false,
             child: Semantics(container: true, child: child ?? const SizedBox()),
-          );
-          final developmentRole = ref.watch(developmentRoleProvider);
-          if (!kDebugMode || developmentRole == null) return safeContent;
-          return Column(
-            children: [
-              Material(
-                color: AppTheme.colors(context).primarySoft,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'DEV · ${developmentRole.name} · Visualización',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.colors(context).textPrimary,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              navigatorKey.currentState?.pushAndRemoveUntil(
-                                MaterialPageRoute(
-                                  builder: (_) => const LoginScreen(
-                                    showDevelopmentAccess: true,
-                                  ),
-                                ),
-                                (_) => false,
-                              ),
-                          child: const Text('Cambiar perfil'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(child: safeContent),
-            ],
           );
         },
       ),

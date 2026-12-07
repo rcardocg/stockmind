@@ -5,13 +5,7 @@
 /// NEXT PHASE: Escucha activa de onAuthStateChange en Fase 3
 /// ═════════════════════════════════════════════
 
-import '../repositories/simple_warehouse_repository.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/foundation.dart';
-
-import 'development_provider.dart';
-import 'inventory_flow_provider.dart';
 
 import '../models/enums.dart';
 import '../models/user_model.dart';
@@ -57,42 +51,13 @@ class AuthNotifier extends Notifier<User?> {
 
   /// Cierra la sesión activa en Supabase Auth.
   Future<void> logout() async {
-    if (ref.read(developmentRoleProvider) != null) {
-      ref.invalidate(pendingInventoryCommandProvider);
-      ref.read(developmentRoleProvider.notifier).state = null;
-      state = await _authRepository.getCurrentUser();
-      return;
-    }
     await _authRepository.logout();
     state = null;
   }
 
-  /// DEV LOGIN: temporary visual access requested while real setup is in progress.
-  Future<void> loginAsDev(UserRole role) async {
-    if (!kDebugMode) throw StateError('Acceso de desarrollo no disponible');
-    if (ref.read(developmentRoleProvider) == null &&
-        (ref.read(pendingInventoryCommandProvider) != null ||
-            ref.read(pendingSimpleWarehouseProvider) != null)) {
-      throw StateError(
-        'Resuelve la operación de inventario pendiente antes de cambiar de perfil.',
-      );
-    }
-    ref.invalidate(pendingInventoryCommandProvider);
-    ref.read(developmentRoleProvider.notifier).state = role;
-    state = User(
-      id: 'dev-${role.name.toLowerCase()}',
-      email: '${role.name.toLowerCase()}@local.dev',
-      firstName: role.name,
-      lastName: 'Local (dev)',
-      role: role,
-    );
-  }
-
   /// Restaura la sesión guardada al arrancar la aplicación.
   Future<void> loadCurrentUser() async {
-    if (ref.read(developmentRoleProvider) != null) return;
-    final user = await _authRepository.getCurrentUser();
-    if (ref.read(developmentRoleProvider) == null) state = user;
+    state = await _authRepository.getCurrentUser();
   }
 }
 

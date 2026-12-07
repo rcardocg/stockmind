@@ -6,7 +6,6 @@ import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/config/theme_preference.dart';
 import 'package:stockmind/models/enums.dart';
 import 'package:stockmind/navigation/app_router.dart';
-import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/screens/settings/settings_screen.dart';
 import 'package:stockmind/widgets/custom_app_bar.dart';
 
@@ -62,7 +61,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            developmentRoleProvider.overrideWith((ref) => UserRole.CLINIC),
           ],
           child: ListenableBuilder(
             listenable: themePreference,

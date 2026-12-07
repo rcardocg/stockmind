@@ -36,16 +36,47 @@ class SupabaseService {
     AppLogger.log('SUPABASE_SERVICE.getPatients() → tabla pacientes');
     final ctx = OrganizationRepository.context;
     if (ctx.consultaOnly) {
+      if (!ctx.medico) {
+        // Secretaría / administrador: ve todos los pacientes de la sucursal
+        final rows = await _client
+            .from('pacientes')
+            .select()
+            .eq('empresa_id', ctx.empresaId)
+            .eq('sucursal_id', ctx.sucursalId)
+            .eq('is_active', true)
+            .order('nombre');
+        return rows.map(Patient.fromJson).toList();
+      }
+      // Doctor: pacientes asignados directamente
+      final userId = _client.auth.currentUser!.id;
+      final directRows = await _client
+          .from('pacientes')
+          .select('id')
+          .eq('empresa_id', ctx.empresaId)
+          .eq('sucursal_id', ctx.sucursalId)
+          .eq('medico_usuario_id', userId)
+          .eq('is_active', true);
+      final ids = directRows.map<String>((r) => r['id'] as String).toSet();
+
+      // Pacientes referidos via paciente_medicos (tabla opcional; si no existe se ignora)
+      try {
+        final referred = await _client
+            .from('paciente_medicos')
+            .select('paciente_id')
+            .eq('empresa_id', ctx.empresaId)
+            .eq('medico_usuario_id', userId)
+            .eq('is_active', true);
+        ids.addAll(referred.map<String>((r) => r['paciente_id'] as String));
+      } on PostgrestException catch (e) {
+        if (e.code != 'PGRST205') rethrow;
+      }
+
+      if (ids.isEmpty) return [];
       final rows = await _client
           .from('pacientes')
           .select()
           .eq('empresa_id', ctx.empresaId)
-          .eq('sucursal_id', ctx.sucursalId)
-          .match(
-            ctx.medico
-                ? {'medico_usuario_id': _client.auth.currentUser!.id}
-                : {},
-          )
+          .inFilter('id', ids.toList())
           .eq('is_active', true)
           .order('nombre');
       return rows.map(Patient.fromJson).toList();
@@ -75,18 +106,15 @@ class SupabaseService {
     AppLogger.log('SUPABASE_SERVICE.findPatientByDpiOrExpediente($clean)');
     final ctx = OrganizationRepository.context;
     final scoped = _client.from('pacientes');
+    // Busca por sucursal pero no limita por medico_usuario_id: un paciente referido
+    // debe poder encontrarse aunque su medico_usuario_id sea otro doctor.
+    final sucursalMatch = ctx.consultaOnly
+        ? <String, Object>{'sucursal_id': ctx.sucursalId}
+        : <String, Object>{};
     final expediente = await scoped
         .select()
         .eq('empresa_id', OrganizationRepository.context.empresaId)
-        .match(
-          ctx.consultaOnly
-              ? {
-                  'sucursal_id': ctx.sucursalId,
-                  if (ctx.medico)
-                    'medico_usuario_id': _client.auth.currentUser!.id,
-                }
-              : {},
-        )
+        .match(sucursalMatch)
         .eq('numero_expediente', clean)
         .limit(1);
     final rows = expediente.isNotEmpty
@@ -94,15 +122,7 @@ class SupabaseService {
         : await scoped
               .select()
               .eq('empresa_id', OrganizationRepository.context.empresaId)
-              .match(
-                ctx.consultaOnly
-                    ? {
-                        'sucursal_id': ctx.sucursalId,
-                        if (ctx.medico)
-                          'medico_usuario_id': _client.auth.currentUser!.id,
-                      }
-                    : {},
-              )
+              .match(sucursalMatch)
               .eq('dpi', clean)
               .limit(1);
     if (rows.isEmpty) return null;

@@ -47,6 +47,10 @@ class RouteNames {
   static const String chivoDetalle = '/clinic/censo/paciente';
   static const String camasGestion = '/clinic/camas';
 
+  // Cross-module: clinical supply request / warehouse dispatch
+  static const String solicitarInsumo = '/clinic/solicitar-insumo';
+  static const String solicitudesBodega = '/warehouse/solicitudes';
+
   // Admin Module Routes
   static const String ADMIN_DASHBOARD = '/admin/dashboard';
   static const String USERS_MANAGEMENT = '/admin/users';

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../models/enums.dart';
 import '../../models/inventory_qr.dart';
 import '../../navigation/route_names.dart';
 import '../../repositories/chivo_repository.dart';
@@ -15,6 +16,7 @@ import '../../models/patient_model.dart';
 import '../../screens/warehouse/qr_scanner_screen.dart';
 import '../../widgets/application_scaffold.dart';
 import '../../widgets/clinical_layout.dart';
+import '../../widgets/custom_app_bar.dart';
 
 class ChivoScreen extends ConsumerStatefulWidget {
   const ChivoScreen({super.key});
@@ -105,36 +107,67 @@ class _ChivoScreenState extends ConsumerState<ChivoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ctx = OrganizationRepository.current;
+    final esMedico = ctx?.medico == true || ctx?.administrador == true;
+
     return ApplicationScaffold(
       module: AppModule.clinic,
-      appBar: AppBar(
-        title: const Text('Censo hospitalario'),
-        actions: [
-          IconButton(
-            onPressed: () => Navigator.pushNamed(context, RouteNames.camasGestion),
-            icon: const Icon(Icons.bed_outlined),
-            tooltip: 'Gestionar camas',
-          ),
-          IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_outlined),
-            tooltip: 'Actualizar censo',
-          ),
-        ],
-      ),
+      appBar: const CustomAppBar(title: 'Censo hospitalario', role: UserRole.CLINIC),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _admitirPaciente,
         icon: const Icon(Icons.person_add_outlined),
         label: const Text('Ingresar paciente'),
       ),
       body: ClinicalContent(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error.isNotEmpty
-            ? _ErrorView(error: _error, onRetry: _load)
-            : _censo.isEmpty
-            ? _EmptyView(onAdmit: _admitirPaciente)
-            : _CensoList(censo: _censo, onRefresh: _load, repo: _repo),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Pacientes hospitalizados',
+                      style: AppTheme.styles(context).sectionTitle,
+                    ),
+                  ),
+                  if (esMedico)
+                    IconButton(
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        RouteNames.solicitarInsumo,
+                      ),
+                      icon: const Icon(Icons.medication_outlined),
+                      tooltip: 'Solicitar insumo',
+                    ),
+                  IconButton(
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      RouteNames.camasGestion,
+                    ),
+                    icon: const Icon(Icons.bed_outlined),
+                    tooltip: 'Gestionar camas',
+                  ),
+                  IconButton(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh_outlined),
+                    tooltip: 'Actualizar',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error.isNotEmpty
+                  ? _ErrorView(error: _error, onRetry: _load)
+                  : _censo.isEmpty
+                  ? _EmptyView(onAdmit: _admitirPaciente)
+                  : _CensoList(censo: _censo, onRefresh: _load, repo: _repo),
+            ),
+          ],
+        ),
       ),
     );
   }

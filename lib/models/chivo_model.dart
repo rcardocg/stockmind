@@ -241,6 +241,32 @@ class ChivoProcedimiento {
       );
 }
 
+class ChivoMedico {
+  final String medicoId;
+  final String nombre;
+  final String? email;
+  final bool esResponsable;
+  final DateTime? ultimaActividad;
+
+  const ChivoMedico({
+    required this.medicoId,
+    required this.nombre,
+    required this.esResponsable,
+    this.email,
+    this.ultimaActividad,
+  });
+
+  factory ChivoMedico.fromJson(Map<String, dynamic> j) => ChivoMedico(
+    medicoId: j['medico_id'] as String,
+    nombre: j['nombre'] as String? ?? 'Médico',
+    email: (j['email'] as String?)?.isNotEmpty == true ? j['email'] as String : null,
+    esResponsable: j['es_responsable'] as bool? ?? false,
+    ultimaActividad: j['ultima_actividad'] != null
+        ? DateTime.tryParse(j['ultima_actividad'] as String)
+        : null,
+  );
+}
+
 class TurnoMedico {
   final String id;
   final String empresaId;

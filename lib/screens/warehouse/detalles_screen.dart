@@ -26,6 +26,7 @@ class ShelfWeightSummary {
     required this.readings,
     this.productName,
     this.productUnit,
+    this.stockDisponible,
   });
 
   final String shelfId;
@@ -33,6 +34,7 @@ class ShelfWeightSummary {
   final List<WeightReading> readings;
   final String? productName;
   final String? productUnit;
+  final num? stockDisponible;
 
   WeightReading? get latest =>
       readings.isEmpty ? null : readings.reduce((a, b) => a.ts.isAfter(b.ts) ? a : b);
@@ -105,32 +107,38 @@ final shelfWeightProvider =
     }
   }
 
-  // 4. Si alguna lectura no tiene inventario_id, buscar en lotes
-  final shelvesMissingProduct = shelfIds.where((sid) {
-    final lastReading = readings
-        .where((r) => r['estanteria_id'] == sid && r['inventario_id'] != null)
-        .firstOrNull;
-    return lastReading == null;
-  }).toList();
+  // 4. Buscar en lotes el producto y stock de cada estantería (también para las que ya
+  //    tienen inventario_id en las lecturas, para mostrar el stock disponible actual).
+  final lots = await supabase
+      .from('lotes')
+      .select('id, id_estanteria, id_producto, cantidad, numero_lote, fecha_vencimiento')
+      .inFilter('id_estanteria', shelfIds)
+      .gt('cantidad', 0)
+      .order('fecha_vencimiento', ascending: true);
 
-  Map<String, String> shelfToProduct = {};
-  if (shelvesMissingProduct.isNotEmpty) {
-    final lots = await supabase
-        .from('lotes')
-        .select('id_estanteria, id_producto, inventario:inventario(nombre, unidad_base)')
-        .inFilter('id_estanteria', shelvesMissingProduct)
-        .gt('cantidad', 0)
-        .order('fecha_ingreso', ascending: false)
-        .limit(shelvesMissingProduct.length * 2);
-    for (final lot in lots) {
-      final sid = lot['id_estanteria'] as String?;
-      if (sid != null && !shelfToProduct.containsKey(sid)) {
-        shelfToProduct[sid] = lot['id_producto'] as String? ?? '';
-        final inv = lot['inventario'];
-        if (inv is Map && inv['id'] != null) {
-          products[inv['id'] as String] = Map<String, dynamic>.from(inv);
-        }
-      }
+  // Acumular stock y detectar producto por estantería
+  final Map<String, String> shelfToProduct = {};
+  final Map<String, num> shelfStock = {};
+  for (final lot in lots) {
+    final sid = lot['id_estanteria'] as String?;
+    if (sid == null) continue;
+    final prodId = lot['id_producto'] as String? ?? '';
+    if (!shelfToProduct.containsKey(sid)) shelfToProduct[sid] = prodId;
+    shelfStock[sid] = (shelfStock[sid] ?? 0) + ((lot['cantidad'] as num?) ?? 0);
+  }
+
+  // Cargar nombres de productos no resueltos aún
+  final missingIds = shelfToProduct.values
+      .where((id) => id.isNotEmpty && !products.containsKey(id))
+      .toSet()
+      .toList();
+  if (missingIds.isNotEmpty) {
+    final rows = await supabase
+        .from('inventario')
+        .select('id, nombre, unidad_base')
+        .inFilter('id', missingIds);
+    for (final row in rows) {
+      products[row['id'] as String] = row;
     }
   }
 
@@ -159,6 +167,7 @@ final shelfWeightProvider =
       readings: shelfReadings,
       productName: product?['nombre'] as String?,
       productUnit: product?['unidad_base'] as String?,
+      stockDisponible: shelfStock[sid],
     );
   }).toList()
     ..sort((a, b) {
@@ -685,12 +694,14 @@ class _SensorTile extends StatelessWidget {
           ],
         ),
         subtitle: Text(
-          s.hasReadings
-              ? '${s.latestWeight} g · '
-                  '${s.readings.length} lectura'
-                  '${s.readings.length == 1 ? '' : 's'} · '
-                  '$timeAgo'
-              : 'Sin lecturas registradas',
+          [
+            if (s.hasReadings)
+              '${s.latestWeight} g · ${s.readings.length} lectura${s.readings.length == 1 ? '' : 's'} · $timeAgo'
+            else
+              'Sin lecturas',
+            if (s.stockDisponible != null)
+              'Stock: ${s.stockDisponible} ${s.productUnit ?? ''}'.trim(),
+          ].join(' · '),
           style:
               TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),

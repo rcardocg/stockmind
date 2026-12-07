@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stockmind/config/theme.dart';
 import 'package:stockmind/models/enums.dart';
 import 'package:stockmind/navigation/route_names.dart';
-import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/providers/inventory_flow_provider.dart';
 import 'package:stockmind/repositories/simple_warehouse_repository.dart';
 import 'package:stockmind/screens/warehouse/warehouse_home_screen.dart';
@@ -73,7 +72,6 @@ Future<void> pumpDashboard(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        developmentRoleProvider.overrideWith((ref) => UserRole.WAREHOUSE),
         inventoryConsultationOnlyProvider.overrideWith((ref) => simple),
         simpleWarehouseProvider.overrideWith(
           (ref) => load?.call() ?? Future.value(snapshot()),

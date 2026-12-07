@@ -5,6 +5,8 @@
 /// NEXT PHASE: Migrar a GoRouter o rutas dinámicas protegidas por role en Fase 3
 /// ═════════════════════════════════════════════
 
+import '../screens/clinic/solicitar_insumo_screen.dart';
+import '../screens/warehouse/solicitudes_screen.dart';
 import '../screens/warehouse/simple_warehouse_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/clinic/camas_screen.dart';
@@ -16,10 +18,6 @@ import '../screens/organization/organization_forms_screen.dart';
 import '../screens/auth/onboarding_screen.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../providers/development_provider.dart';
 
 import '../models/enums.dart';
 import '../models/especialidad_tipo.dart';
@@ -59,8 +57,9 @@ class AppRouter {
   static String getHomeRouteForRole(UserRole role) {
     switch (role) {
       case UserRole.UNASSIGNED:
-      case UserRole.ADMIN:
         return RouteNames.LOGIN;
+      case UserRole.ADMIN:
+        return RouteNames.ADMIN_DASHBOARD;
       case UserRole.WAREHOUSE:
         return RouteNames.WAREHOUSE_HOME;
       case UserRole.CLINIC:
@@ -76,29 +75,6 @@ class AppRouter {
           name == RouteNames.SIGNUP ||
           name == RouteNames.settings)
         return builder(context);
-      final developmentRole = kDebugMode
-          ? ProviderScope.containerOf(
-              context,
-              listen: false,
-            ).read(developmentRoleProvider)
-          : null;
-      if (developmentRole != null) {
-        final allowed =
-            name != RouteNames.clinicalForms &&
-            (developmentRole == UserRole.ADMIN ||
-                (developmentRole == UserRole.WAREHOUSE &&
-                    name.startsWith('/warehouse/')) ||
-                (developmentRole == UserRole.CLINIC &&
-                    name.startsWith('/clinic/')));
-        if (allowed) return builder(context);
-        return const Scaffold(
-          body: Center(
-            child: Text(
-              'Este acceso de desarrollo corresponde a otro perfil. Usa Cambiar perfil.',
-            ),
-          ),
-        );
-      }
       // Require a valid session for all non-auth routes.
       if (Supabase.instance.client.auth.currentSession == null ||
           Supabase.instance.client.auth.currentUser?.appMetadata['must_change_password'] ==
@@ -107,7 +83,16 @@ class AppRouter {
       // Onboarding requires a session but not an org context.
       if (name == RouteNames.onboarding) return builder(context);
       final ctx = OrganizationRepository.current;
-      if (ctx == null) return const LoginScreen();
+      if (ctx == null) {
+        // Session valid but no org selected yet — send to OrganizationScreen.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            RouteNames.LOGIN,
+            (_) => false,
+          );
+        });
+        return const SizedBox.shrink();
+      }
       final organizationRoute = const {
         RouteNames.ADMIN_DASHBOARD,
         RouteNames.USERS_MANAGEMENT,
@@ -126,6 +111,13 @@ class AppRouter {
             child: Text('Acceso no autorizado. Regrese a Mi organización.'),
           ),
         );
+      if (name == RouteNames.solicitarInsumo &&
+          !ctx.medico &&
+          !ctx.administrador) {
+        return const Scaffold(
+          body: Center(child: Text('Solo médicos pueden solicitar insumos.')),
+        );
+      }
       if (ctx.consultaOnly &&
           name.startsWith('/warehouse/') &&
           name != RouteNames.INVENTORY_QR &&
@@ -172,6 +164,10 @@ class AppRouter {
     RouteNames.LOTE_ENTRADA: (context) => const LoteEntradaScreen(),
     RouteNames.LOTE_SALIDA: (context) => const LoteSalidaScreen(),
     RouteNames.WAREHOUSE_DETALLES: (context) => const DetallesScreen(),
+
+    // Cross-module: clinical supply requests
+    RouteNames.solicitarInsumo: (context) => const SolicitarInsumoScreen(),
+    RouteNames.solicitudesBodega: (context) => const SolicitudesScreen(),
 
     // Clinic (con scope temporal por especialidad vía arguments)
     RouteNames.transfers: (context) => const ReferralsScreen(),

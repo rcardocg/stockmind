@@ -11,7 +11,6 @@ import '../../models/enums.dart';
 import '../../models/user_model.dart';
 import '../../navigation/route_names.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/development_provider.dart';
 import '../../providers/user_presentation_provider.dart';
 import '../../utils/password_recovery.dart';
 import '../../repositories/organization_repository.dart';
@@ -50,7 +49,6 @@ class _ConnectedSettingsContent extends ConsumerWidget {
     return _SettingsContent(
       user: profile.user,
       organization: profile.organization,
-      development: profile.development,
       companyAdmin: profile.manageCompany,
       warehouse: profile.manageWarehouse,
       clinicalForms: profile.manageForms,
@@ -62,7 +60,6 @@ class _SettingsContent extends StatelessWidget {
   const _SettingsContent({
     this.user,
     this.organization,
-    this.development,
     this.companyAdmin = false,
     this.warehouse = false,
     this.clinicalForms = false,
@@ -70,7 +67,6 @@ class _SettingsContent extends StatelessWidget {
 
   final User? user;
   final OrganizationContext? organization;
-  final UserRole? development;
   final bool companyAdmin, warehouse, clinicalForms;
 
   static String _initials(String fullName, String email) {
@@ -159,16 +155,14 @@ class _SettingsContent extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              development == null
-                  ? 'Inicia sesión para consultar la información de tu cuenta.'
-                  : 'Vista de desarrollo. No representa una cuenta autenticada.',
+              'Inicia sesión para consultar la información de tu cuenta.',
             ),
           ),
         const Divider(),
         sectionHeader('Cuenta'),
         if (user != null)
           _AccountActions(userId: user!.id, email: user!.email)
-        else if (development == null)
+        else
           ListTile(
             leading: const Icon(Icons.login),
             title: const Text('Iniciar sesión'),
@@ -269,8 +263,7 @@ class _AccountActionsState extends ConsumerState<_AccountActions> {
   bool busy = false;
 
   bool get currentUser =>
-      ref.read(authProvider)?.id == widget.userId &&
-      ref.read(developmentRoleProvider) == null;
+      ref.read(authProvider)?.id == widget.userId;
 
   void message(String text) {
     if (mounted) {

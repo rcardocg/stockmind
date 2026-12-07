@@ -6,16 +6,11 @@ library;
 import '../../widgets/application_scaffold.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-
-import '../auth/login_screen.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
 import '../../models/inventory_qr.dart';
 import '../../models/enums.dart';
-import '../../providers/development_provider.dart';
 import '../../widgets/qr_configuration_dialog.dart';
 import '../../repositories/organization_repository.dart';
 import '../../navigation/route_names.dart';
@@ -50,8 +45,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   String invitationError = '';
   String notice = '';
   String get uid => repo.client.auth.currentUser!.id;
-  bool get developmentPreview =>
-      kDebugMode && ref.read(developmentRoleProvider) == UserRole.ADMIN;
   bool get newAccount =>
       membershipsLoaded &&
       !members.any((m) => m['usuario_id'] == uid) &&
@@ -70,11 +63,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   @override
   void initState() {
     super.initState();
-    if (developmentPreview) {
-      busy = false;
-    } else {
-      reload();
-    }
+    reload();
   }
 
   Future<void> reload({bool refresh = false}) async {
@@ -515,9 +504,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   Widget build(BuildContext context) {
     final contextSelection = ref.watch(organizationContextProvider);
     final ctx = membershipsLoaded ? contextSelection : null;
-    if (!developmentPreview &&
-        contextSelection != null &&
-        !contextSelection.administrador) {
+    if (contextSelection != null && !contextSelection.administrador) {
       return ApplicationScaffold(
         module: contextSelection.warehouse
             ? AppModule.warehouse
@@ -556,15 +543,12 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
       module: AppModule.organization,
       appBar: AppBar(
         title: Text(
-          admin || developmentPreview
-              ? 'Panel Administrador'
-              : 'Mi organización',
+          admin ? 'Panel Administrador' : 'Mi organización',
         ),
         actions: [
           Builder(
             builder: (context) =>
-                ApplicationShellScope.maybeOf(context) == null &&
-                    !(admin || developmentPreview)
+                ApplicationShellScope.maybeOf(context) == null && !admin
                 ? IconButton(
                     tooltip: 'Configuración',
                     icon: const Icon(Icons.settings_outlined),
@@ -573,36 +557,14 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                   )
                 : const SizedBox.shrink(),
           ),
-          if (kDebugMode)
-            IconButton(
-              tooltip: 'Ver perfiles de desarrollo',
-              icon: const Icon(Icons.switch_account_outlined),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      const LoginScreen(showDevelopmentAccess: true),
-                ),
-              ),
-            ),
           IconButton(
             tooltip: 'Cerrar sesión',
             onPressed: busy
                 ? null
                 : () async {
-                    if (developmentPreview) {
-                      await ref.read(authProvider.notifier).logout();
-                      if (!context.mounted) return;
-                      Navigator.pushNamedAndRemoveUntil(
-                        context,
-                        RouteNames.LOGIN,
-                        (_) => false,
-                      );
-                    } else {
-                      await action(() async {
-                        await repo.client.auth.signOut();
-                      });
-                    }
+                    await action(() async {
+                      await repo.client.auth.signOut();
+                    });
                   },
             icon: const Icon(Icons.logout),
           ),
@@ -615,7 +577,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (admin || developmentPreview)
+                if (admin)
                   OrganizationOverview(
                     sites: branches
                         .where((b) => b['empresa_id'] == company)
@@ -628,7 +590,6 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                         )
                         .toList(),
                     available:
-                        !developmentPreview &&
                         membershipsLoaded &&
                         company != null &&
                         error.isEmpty,
@@ -639,16 +600,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                         (admin ? 'Administrador de empresa' : null),
                   ),
                 const SizedBox(height: AppTheme.spaceLG),
-                if (developmentPreview) ...[
-                  const Text(
-                    'Vista de desarrollo: los registros requieren una sesión real.',
-                  ),
-                  const OrganizationManagementSection(
-                    empresaId: '',
-                    enabled: false,
-                  ),
-                ] else
-                  Card(
+                Card(
                     child: Padding(
                       padding: AppTheme.sectionPadding,
                       child: Column(
@@ -843,7 +795,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                       ),
                     ),
                   ),
-                if (!developmentPreview && admin) ...[
+                if (admin) ...[
                   const SizedBox(height: AppTheme.spaceLG),
                   OrganizationManagementSection(
                     key: ValueKey(company),

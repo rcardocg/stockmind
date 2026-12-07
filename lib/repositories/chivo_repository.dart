@@ -397,6 +397,18 @@ class ChivoRepository {
     return ChivoProcedimiento.fromJson(row as Map<String, dynamic>);
   }
 
+  // ── Médicos tratantes ────────────────────────────────────────────────────────
+
+  Future<List<ChivoMedico>> medicosTratantes(String hospitalizacionId) async {
+    final rows = await _client.rpc(
+      'medicos_tratantes',
+      params: {'p_hospitalizacion_id': hospitalizacionId},
+    );
+    return (rows as List)
+        .map((r) => ChivoMedico.fromJson(r as Map<String, dynamic>))
+        .toList();
+  }
+
   // ── Turnos ───────────────────────────────────────────────────────────────────
 
   Future<TurnoMedico?> turnoActivo(String empresaId) async {

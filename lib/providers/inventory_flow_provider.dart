@@ -7,10 +7,6 @@
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/foundation.dart';
-
-import '../services/development_data_service.dart';
-import 'development_provider.dart';
 
 import '../repositories/inventory_flow_repository.dart';
 import '../models/inventory_qr.dart';
@@ -23,7 +19,6 @@ import 'lot_provider.dart';
 // ║ PROVIDERS              ║
 // ╚════════════════════════╝
 final inventoryConsultationOnlyProvider = Provider<bool>((ref) {
-  if (kDebugMode && ref.watch(developmentRoleProvider) != null) return false;
   return ref.watch(organizationContextProvider)?.consultaOnly == true;
 });
 
@@ -31,8 +26,6 @@ final inventoryFlowRepositoryProvider = Provider<InventoryFlowRepository>((
   ref,
 ) {
   ref.watch(organizationContextProvider);
-  if (kDebugMode && ref.watch(developmentRoleProvider) != null)
-    return DevelopmentInventoryRepository();
   return InventoryFlowRepository();
 });
 final inventoryQrTypesProvider = FutureProvider<Set<InventoryQrType>>((ref) {

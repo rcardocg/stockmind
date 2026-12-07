@@ -13,7 +13,6 @@ import '../models/enums.dart';
 import '../navigation/route_names.dart';
 import '../providers/auth_provider.dart';
 import '../repositories/organization_repository.dart';
-import '../providers/development_provider.dart';
 import 'application_scaffold.dart';
 
 // ╔════════════════════════╗
@@ -58,9 +57,7 @@ class CustomAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final organization = ref.watch(developmentRoleProvider) == null
-        ? ref.watch(organizationContextProvider)
-        : null;
+    final organization = ref.watch(organizationContextProvider);
     return AppBar(
       automaticallyImplyLeading: automaticallyImplyLeading,
       toolbarHeight: toolbarHeight,

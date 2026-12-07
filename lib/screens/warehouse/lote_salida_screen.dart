@@ -48,8 +48,21 @@ class _LoteSalidaScreenState extends ConsumerState<LoteSalidaScreen> {
   final _motivoCtrl = TextEditingController();
   final _excepcionCtrl = TextEditingController();
 
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _cantidadCtrl.addListener(_rebuild);
+    _motivoCtrl.addListener(_rebuild);
+  }
+
   @override
   void dispose() {
+    _cantidadCtrl.removeListener(_rebuild);
+    _motivoCtrl.removeListener(_rebuild);
     _cantidadCtrl.dispose();
     _motivoCtrl.dispose();
     _excepcionCtrl.dispose();

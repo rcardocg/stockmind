@@ -65,14 +65,32 @@ class _LoteEntradaScreenState extends ConsumerState<LoteEntradaScreen> {
   // Paso 4: id recibción guardada (para validar si falla el segundo paso)
   String? _draftId;
 
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _fechaCtrl.text = DateTime.now().toUtc().toIso8601String();
+    for (final c in [
+      _providerCtrl, _cantidadCtrl, _costoCtrl, _unidadCtrl,
+      _loteCtrl, _vencimientoCtrl, _identificadorCtrl,
+      _responsableCtrl, _condicionCtrl,
+    ]) {
+      c.addListener(_rebuild);
+    }
   }
 
   @override
   void dispose() {
+    for (final c in [
+      _providerCtrl, _cantidadCtrl, _costoCtrl, _unidadCtrl,
+      _loteCtrl, _vencimientoCtrl, _identificadorCtrl,
+      _responsableCtrl, _condicionCtrl,
+    ]) {
+      c.removeListener(_rebuild);
+    }
     for (final c in [
       _providerCtrl, _fechaCtrl, _loteCtrl, _cantidadCtrl, _unidadCtrl,
       _costoCtrl, _vencimientoCtrl, _identificadorCtrl, _serieCtrl,

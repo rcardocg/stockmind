@@ -11,7 +11,6 @@ import 'package:stockmind/models/enums.dart';
 import 'package:stockmind/models/especialidad_tipo.dart';
 import 'package:stockmind/navigation/app_router.dart';
 import 'package:stockmind/navigation/route_names.dart';
-import 'package:stockmind/providers/development_provider.dart';
 import 'package:stockmind/repositories/organization_repository.dart';
 import 'package:stockmind/screens/clinic/clinic_home_screen.dart';
 import 'package:stockmind/screens/auth/login_screen.dart';
@@ -65,7 +64,6 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              developmentRoleProvider.overrideWith((ref) => UserRole.CLINIC),
             ],
             child: MaterialApp(
               theme: dark ? AppTheme.darkTheme() : AppTheme.lightTheme(),
@@ -182,7 +180,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            developmentRoleProvider.overrideWith((ref) => UserRole.CLINIC),
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme(),
@@ -275,7 +272,6 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            developmentRoleProvider.overrideWith((ref) => UserRole.CLINIC),
           ],
           child: MaterialApp(
             routes: AppRouter.routes,
