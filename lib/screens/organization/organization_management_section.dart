@@ -48,6 +48,8 @@ class _OrganizationManagementSectionState
   List<Map<String, dynamic>> _team = [];
   bool _teamLoading = true;
   String _teamError = '';
+  List<Map<String, dynamic>> _allSpecialties = [];
+  bool _specialtiesLoading = false;
 
   String get _uid => repo.client.auth.currentUser?.id ?? '';
 
@@ -65,6 +67,7 @@ class _OrganizationManagementSectionState
   void initState() {
     super.initState();
     _loadTeam();
+    if (widget.clinical) _loadAllSpecialties();
     _searchController.addListener(
       () => setState(() => _searchQuery = _searchController.text.trim()),
     );
@@ -109,6 +112,26 @@ class _OrganizationManagementSectionState
     }
   }
 
+  Future<void> _loadAllSpecialties() async {
+    if (!mounted) return;
+    setState(() => _specialtiesLoading = true);
+    try {
+      final rows = await repo.client
+          .from('especialidades')
+          .select()
+          .order('nombre');
+      if (mounted) {
+        setState(() {
+          _allSpecialties =
+              List<Map<String, dynamic>>.from(rows as List);
+          _specialtiesLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _specialtiesLoading = false);
+    }
+  }
+
   String _displayName(Map<String, dynamic> m) {
     final nombre = (m['nombre'] as String? ?? '').trim();
     final apellido = (m['apellido'] as String? ?? '').trim();
@@ -135,6 +158,7 @@ class _OrganizationManagementSectionState
     final rolEmpresa = member['rol_empresa'] as String? ?? 'miembro';
     final isActive = member['is_active_empresa'] as bool? ?? true;
 
+    final colors = AppTheme.colors(context);
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
@@ -152,10 +176,32 @@ class _OrganizationManagementSectionState
             onPressed: () => Navigator.pop(ctx, 'status'),
             child: Text(isActive ? 'Suspender membresía' : 'Activar membresía'),
           ),
+          if (widget.clinical)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, 'especialidades'),
+              child: const Text('Cambiar especialidades médicas'),
+            ),
+          const Divider(height: 8),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, 'remove'),
+            child: Text(
+              'Remover del equipo',
+              style: TextStyle(color: colors.error),
+            ),
+          ),
         ],
       ),
     );
     if (action == null || !mounted) return;
+
+    if (action == 'especialidades') {
+      await _editMemberSpecialties(member);
+      return;
+    }
+    if (action == 'remove') {
+      await _removeMember(member);
+      return;
+    }
 
     setState(() {
       busy = true;
@@ -185,6 +231,259 @@ class _OrganizationManagementSectionState
       if (mounted) {
         setState(() => message = OrganizationRepository.describeError(e));
       }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _removeMember(Map<String, dynamic> member) async {
+    final userId = member['usuario_id'] as String;
+    final name = _displayName(member);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remover del equipo'),
+        content: Text(
+          '¿Remover a $name de la organización? '
+          'Se eliminarán todas sus asignaciones de sucursal y especialidades.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() { busy = true; message = ''; });
+    try {
+      // Limpiar en orden: especialidades → sucursales → empresa
+      await repo.client
+          .from('medico_especialidades')
+          .delete()
+          .eq('empresa_id', widget.empresaId)
+          .eq('medico_usuario_id', userId);
+      await repo.client
+          .from('usuarios_sucursales')
+          .delete()
+          .eq('empresa_id', widget.empresaId)
+          .eq('usuario_id', userId);
+      await repo.client
+          .from('usuarios_empresas')
+          .delete()
+          .eq('empresa_id', widget.empresaId)
+          .eq('usuario_id', userId);
+      widget.onChanged?.call();
+      await _loadTeam();
+      if (mounted) setState(() => message = '$name fue removido del equipo.');
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _editMemberSpecialties(Map<String, dynamic> member) async {
+    final userId = member['usuario_id'] as String;
+    if (_allSpecialties.isEmpty) await _loadAllSpecialties();
+    if (!mounted) return;
+
+    // Cargar asignaciones actuales del médico en esta empresa/sucursal
+    List<Map<String, dynamic>> current = [];
+    final sucursalId = widget.sucursalId;
+    try {
+      var q = repo.client
+          .from('medico_especialidades')
+          .select('especialidad_id, sucursal_id')
+          .eq('empresa_id', widget.empresaId)
+          .eq('medico_usuario_id', userId);
+      if (sucursalId != null) {
+        current = await q.eq('sucursal_id', sucursalId);
+      } else {
+        current = await q;
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+      return;
+    }
+
+    if (!mounted) return;
+
+    if (_allSpecialties.isEmpty) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Sin especialidades'),
+          content: const Text(
+            'No hay especialidades registradas en el catálogo. '
+            'Crea especialidades en la sección "Especialidades médicas" primero.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    // Agrupar por sucursal si no hay filtro
+    final targetSucursal = sucursalId ??
+        (current.isNotEmpty ? current.first['sucursal_id'] as String : null);
+
+    if (targetSucursal == null) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(_displayName(member)),
+          content: const Text(
+            'Este usuario no tiene especialidades médicas asignadas en esta empresa.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final currentIds = current
+        .where((r) => r['sucursal_id'] == targetSucursal)
+        .map((r) => r['especialidad_id'] as String)
+        .toSet();
+    final selected = currentIds.toList();
+
+    final picked = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => _SpecialtyPickerDialog(
+        title: 'Especialidades de ${_displayName(member)}',
+        allSpecialties: _allSpecialties,
+        initialSelected: selected,
+      ),
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() { busy = true; message = ''; });
+    try {
+      // Eliminar actuales y re-insertar seleccionadas
+      await repo.client
+          .from('medico_especialidades')
+          .delete()
+          .eq('empresa_id', widget.empresaId)
+          .eq('sucursal_id', targetSucursal)
+          .eq('medico_usuario_id', userId);
+      for (final spId in picked) {
+        await repo.client.from('medico_especialidades').insert({
+          'empresa_id': widget.empresaId,
+          'sucursal_id': targetSucursal,
+          'medico_usuario_id': userId,
+          'especialidad_id': spId,
+          'is_active': true,
+        });
+      }
+      if (mounted) setState(() => message = 'Especialidades actualizadas.');
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  // ── Gestión del catálogo de especialidades ────────────────────────
+  Future<void> _createEspecialidad() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => const _EspecialidadDialog(),
+    );
+    if (result == null || !mounted) return;
+    setState(() { busy = true; message = ''; });
+    try {
+      await repo.client.from('especialidades').insert({
+        'nombre': (result['nombre'] as String).trim(),
+        'es_emergencia': result['esEmergencia'] as bool,
+      });
+      await _loadAllSpecialties();
+      if (mounted) setState(() => message = 'Especialidad creada.');
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _editEspecialidad(Map<String, dynamic> esp) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => _EspecialidadDialog(
+        initialName: esp['nombre'] as String,
+        initialEmergencia: esp['es_emergencia'] as bool? ?? false,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() { busy = true; message = ''; });
+    try {
+      await repo.client
+          .from('especialidades')
+          .update({
+            'nombre': (result['nombre'] as String).trim(),
+            'es_emergencia': result['esEmergencia'] as bool,
+          })
+          .eq('id', esp['id'] as String);
+      await _loadAllSpecialties();
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _deleteEspecialidad(Map<String, dynamic> esp) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Eliminar especialidad'),
+        content: Text(
+          '¿Eliminar "${esp['nombre']}"? '
+          'Se eliminarán también sus asignaciones en sedes y médicos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.colors(context).error,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    setState(() { busy = true; message = ''; });
+    try {
+      await repo.client
+          .from('especialidades')
+          .delete()
+          .eq('id', esp['id'] as String);
+      await _loadAllSpecialties();
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -838,6 +1137,100 @@ class _OrganizationManagementSectionState
         ],
       ),
     );
+    final specialties = widget.clinical
+        ? WarehouseBentoCard(
+            title: 'Especialidades médicas',
+            subtitle: 'Catálogo global de tipos de especialidad.',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    FilledButton.tonal(
+                      onPressed: enabled ? _createEspecialidad : null,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add, size: 15),
+                          SizedBox(width: 4),
+                          Text('Nueva', style: TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppTheme.spaceSM),
+                if (_specialtiesLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: LinearProgressIndicator(),
+                  )
+                else if (_allSpecialties.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'Sin especialidades. Crea la primera.',
+                      style: TextStyle(
+                        color: AppTheme.colors(context).textMuted,
+                        fontSize: 13,
+                      ),
+                    ),
+                  )
+                else
+                  for (final esp in _allSpecialties)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        esp['nombre'] as String,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (esp['es_emergencia'] == true)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 4),
+                              child: Tooltip(
+                                message: 'Urgencias',
+                                child: Icon(
+                                  Icons.emergency_outlined,
+                                  size: 14,
+                                  color: AppTheme.colors(context).error,
+                                ),
+                              ),
+                            ),
+                          IconButton(
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            tooltip: 'Editar',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: enabled
+                                ? () => _editEspecialidad(esp)
+                                : null,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            tooltip: 'Eliminar',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: enabled
+                                ? () => _deleteEspecialidad(esp)
+                                : null,
+                          ),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          )
+        : const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -852,7 +1245,13 @@ class _OrganizationManagementSectionState
             if (constraints.maxWidth < 820 * scale) {
               return AdaptiveClinicalPanels(
                 minPanelWidth: 300,
-                children: [sites, staff, warehouse, settings],
+                children: [
+                  sites,
+                  staff,
+                  warehouse,
+                  settings,
+                  if (widget.clinical) specialties,
+                ],
               );
             }
             return Row(
@@ -864,6 +1263,10 @@ class _OrganizationManagementSectionState
                     children: [
                       sites,
                       const SizedBox(height: AppTheme.spaceMD),
+                      if (widget.clinical) ...[
+                        specialties,
+                        const SizedBox(height: AppTheme.spaceMD),
+                      ],
                       settings,
                     ],
                   ),
@@ -891,6 +1294,146 @@ class _OrganizationManagementSectionState
           const SizedBox(height: AppTheme.spaceMD),
           Semantics(liveRegion: true, child: Text(message)),
         ],
+      ],
+    );
+  }
+}
+
+// ── Dialogs ──────────────────────────────────────────────────────────────────
+
+class _SpecialtyPickerDialog extends StatefulWidget {
+  const _SpecialtyPickerDialog({
+    required this.title,
+    required this.allSpecialties,
+    required this.initialSelected,
+  });
+  final String title;
+  final List<Map<String, dynamic>> allSpecialties;
+  final List<String> initialSelected;
+
+  @override
+  State<_SpecialtyPickerDialog> createState() =>
+      _SpecialtyPickerDialogState();
+}
+
+class _SpecialtyPickerDialogState extends State<_SpecialtyPickerDialog> {
+  late final Set<String> _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.initialSelected.toSet();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title, style: const TextStyle(fontSize: 16)),
+      contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final esp in widget.allSpecialties)
+              CheckboxListTile(
+                dense: true,
+                value: _selected.contains(esp['id'] as String),
+                title: Text(esp['nombre'] as String),
+                onChanged: (v) => setState(() {
+                  if (v == true) {
+                    _selected.add(esp['id'] as String);
+                  } else {
+                    _selected.remove(esp['id'] as String);
+                  }
+                }),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _selected.toList()),
+          child: const Text('Guardar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EspecialidadDialog extends StatefulWidget {
+  const _EspecialidadDialog({this.initialName, this.initialEmergencia});
+  final String? initialName;
+  final bool? initialEmergencia;
+
+  @override
+  State<_EspecialidadDialog> createState() => _EspecialidadDialogState();
+}
+
+class _EspecialidadDialogState extends State<_EspecialidadDialog> {
+  late final TextEditingController _nameCtrl;
+  late bool _esEmergencia;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName ?? '');
+    _esEmergencia = widget.initialEmergencia ?? false;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEdit = widget.initialName != null;
+    return AlertDialog(
+      title: Text(isEdit ? 'Editar especialidad' : 'Nueva especialidad'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Nombre',
+              hintText: 'Ej: Pediatría, Cardiología…',
+            ),
+            textCapitalization: TextCapitalization.sentences,
+          ),
+          const SizedBox(height: 8),
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            value: _esEmergencia,
+            title: const Text('Es especialidad de urgencias / emergencias'),
+            onChanged: (v) => setState(() => _esEmergencia = v ?? false),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _nameCtrl.text.trim();
+            if (name.isEmpty) return;
+            Navigator.pop(context, {
+              'nombre': name,
+              'esEmergencia': _esEmergencia,
+            });
+          },
+          child: Text(isEdit ? 'Guardar' : 'Crear'),
+        ),
       ],
     );
   }
