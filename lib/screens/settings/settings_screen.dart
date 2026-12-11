@@ -178,7 +178,7 @@ class _SettingsContent extends StatelessWidget {
         if (companyAdmin || warehouse) ...[
           const Divider(),
           sectionHeader('Administración'),
-          if (companyAdmin)
+          if (companyAdmin) ...[
             ListTile(
               leading: const Icon(Icons.business_outlined),
               title: const Text('Empresa y membresías'),
@@ -186,6 +186,14 @@ class _SettingsContent extends StatelessWidget {
               onTap: () =>
                   Navigator.pushNamed(context, RouteNames.ADMIN_DASHBOARD),
             ),
+            ListTile(
+              leading: const Icon(Icons.group_outlined),
+              title: const Text('Consultar equipo'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.pushNamed(context, RouteNames.ADMIN_DASHBOARD),
+            ),
+          ],
           if (warehouse) ...[
             _SettingsLink(
               label: 'Productos y catálogo',

@@ -41,24 +41,45 @@ class OrganizationManagementSection extends StatefulWidget {
 class _OrganizationManagementSectionState
     extends State<OrganizationManagementSection> {
   final repo = OrganizationRepository();
+  final _searchController = TextEditingController();
   bool busy = false;
   String message = '';
+  String _searchQuery = '';
   List<Map<String, dynamic>> _team = [];
   bool _teamLoading = true;
   String _teamError = '';
 
   String get _uid => repo.client.auth.currentUser?.id ?? '';
 
+  List<Map<String, dynamic>> get _filteredTeam {
+    if (_searchQuery.isEmpty) return _team;
+    final q = _searchQuery.toLowerCase();
+    return _team.where((m) {
+      final name = '${m['nombre'] ?? ''} ${m['apellido'] ?? ''}'.toLowerCase();
+      final email = (m['email'] as String? ?? '').toLowerCase();
+      return name.contains(q) || email.contains(q);
+    }).toList();
+  }
+
   @override
   void initState() {
     super.initState();
     _loadTeam();
+    _searchController.addListener(
+      () => setState(() => _searchQuery = _searchController.text.trim()),
+    );
   }
 
   @override
   void didUpdateWidget(OrganizationManagementSection old) {
     super.didUpdateWidget(old);
     if (!old.enabled && widget.enabled) _loadTeam();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadTeam() async {
@@ -456,6 +477,21 @@ class _OrganizationManagementSectionState
     }
   }
 
+  Future<String?> _pickProfileType() async {
+    final result = await _fields(
+      'Tipo de perfil',
+      ['Perfil'],
+      choices: const {
+        'Perfil': {
+          'medico': 'Médico',
+          'bodega': 'Personal de bodega',
+          'asistente_medico': 'Asistente / Secretaría',
+        },
+      },
+    );
+    return result?['Perfil'];
+  }
+
   Future<void> _registerStaff({bool registerSelf = false}) async {
     if (busy || !widget.enabled) return;
     if (registerSelf && (!widget.clinical || !widget.clinicEnabled)) return;
@@ -482,26 +518,42 @@ class _OrganizationManagementSectionState
       var addMore = true;
       var registered = false;
       while (addMore && mounted) {
+        // Paso 1: tipo de perfil
+        final perfilType = registerSelf ? 'medico' : await _pickProfileType();
+        if (perfilType == null || !mounted) break;
+
+        // Paso 2: datos del personal con roles filtrados según perfil
+        final roleChoices = switch (perfilType) {
+          'medico' => const <String, String>{'medico': 'Doctor'},
+          'bodega' => const <String, String>{
+              'inventario': 'Inventario',
+              'lector': 'Consulta / lector',
+            },
+          _ => const <String, String>{
+              'secretaria': 'Asistente / secretaría',
+              'administrador_sucursal': 'Administrador de clínica',
+              'lector': 'Consulta / lector',
+            },
+        };
+
         final staff = registerSelf
             ? null
             : await _fields(
                 'Registrar personal',
-                ['Correo', 'Contraseña temporal', 'Rol'],
-                choices: const {
-                  'Rol': {
-                    'medico': 'Doctor',
-                    'secretaria': 'Asistente / secretaría',
-                    'administrador_sucursal': 'Administrador de clínica',
-                    'inventario': 'Inventario',
-                    'lector': 'Consulta / lector',
-                  },
-                },
+                perfilType == 'medico'
+                    ? ['Correo', 'Contraseña temporal']
+                    : ['Correo', 'Contraseña temporal', 'Rol'],
+                choices:
+                    perfilType == 'medico' ? const {} : {'Rol': roleChoices},
               );
         if ((!registerSelf && staff == null) || !mounted) break;
 
+        final effectiveRol =
+            perfilType == 'medico' ? 'medico' : staff!['Rol']!;
+
         List<String> specialtyIds = [];
         Map<String, String> templateIds = {};
-        if (registerSelf || staff!['Rol'] == 'medico') {
+        if (registerSelf || effectiveRol == 'medico') {
           if (specialties.isEmpty || templates.isEmpty) {
             throw StateError(
               'Registra al menos una especialidad antes de agregar doctores.',
@@ -560,8 +612,9 @@ class _OrganizationManagementSectionState
             'asignaciones': [
               {
                 'sucursal_id': clinicId,
-                'rol': staff['Rol'],
+                'rol': effectiveRol,
                 'especialidades': specialtyIds,
+                'perfil': perfilType,
               },
             ],
           },
@@ -649,69 +702,113 @@ class _OrganizationManagementSectionState
       ),
     );
     final colors = AppTheme.colors(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final filtered = _filteredTeam;
     final staff = WarehouseBentoCard(
       title: 'Equipo',
       subtitle: 'Miembros, invitaciones y acceso.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Barra: búsqueda + botón invitar
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar por nombre o correo…',
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      color: colors.textMuted,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.search,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () => _searchController.clear(),
+                          )
+                        : null,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 12,
+                    ),
+                    filled: true,
+                    fillColor: scheme.surfaceContainerLowest,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                      borderSide: BorderSide(color: scheme.outlineVariant),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                      borderSide: BorderSide(color: scheme.outlineVariant),
+                    ),
+                  ),
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+              if (widget.clinical) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: enabled ? _registerStaff : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSM),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.person_add_outlined, size: 16),
+                      const SizedBox(width: 6),
+                      const Text('Invitar', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppTheme.spaceSM),
           if (_teamLoading)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: 12),
               child: LinearProgressIndicator(),
             )
           else if (_teamError.isNotEmpty) ...[
             Text(_teamError),
             TextButton(onPressed: _loadTeam, child: const Text('Reintentar')),
-          ] else
-            for (final member in _team)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  backgroundColor: member['rol_empresa'] == 'administrador'
-                      ? colors.primary
-                      : colors.primary.withValues(alpha: 0.18),
-                  child: Text(
-                    _memberInitials(member),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: member['rol_empresa'] == 'administrador'
-                          ? Colors.white
-                          : colors.primary,
-                    ),
-                  ),
+          ] else if (filtered.isEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  _searchQuery.isEmpty
+                      ? 'No hay miembros registrados.'
+                      : 'Sin resultados para "$_searchQuery".',
+                  style: TextStyle(color: colors.textMuted, fontSize: 13),
                 ),
-                title: Text(_displayName(member)),
-                subtitle: Text(
-                  [
-                    if (member['rol_empresa'] == 'administrador')
-                      'Administrador'
-                    else
-                      'Miembro',
-                    if (member['is_active_empresa'] == false) '· Suspendido',
-                  ].join(' '),
-                ),
-                trailing: member['usuario_id'] == _uid
-                    ? const Tooltip(
-                        message: 'Tú',
-                        child: Icon(Icons.person_pin_outlined, size: 18),
-                      )
-                    : IconButton(
-                        icon: const Icon(Icons.more_vert),
-                        tooltip: 'Acciones',
-                        onPressed: enabled
-                            ? () => _memberAction(member)
-                            : null,
-                      ),
               ),
-          if (_team.isNotEmpty) const Divider(),
-          if (widget.clinical)
-            _link(
-              'Registrar personal',
-              Icons.person_add_outlined,
-              enabled ? _registerStaff : null,
             ),
+          ] else
+            for (final member in filtered)
+              _MemberTile(
+                member: member,
+                initials: _memberInitials(member),
+                displayName: _displayName(member),
+                isCurrentUser: member['usuario_id'] == _uid,
+                enabled: enabled,
+                onAction: () => _memberAction(member),
+              ),
+          if (!widget.clinical && widget.staffActions.isNotEmpty)
+            const Divider(height: 24),
           ...widget.staffActions,
         ],
       ),
@@ -795,6 +892,117 @@ class _OrganizationManagementSectionState
           Semantics(liveRegion: true, child: Text(message)),
         ],
       ],
+    );
+  }
+}
+
+class _MemberTile extends StatelessWidget {
+  const _MemberTile({
+    required this.member,
+    required this.initials,
+    required this.displayName,
+    required this.isCurrentUser,
+    required this.enabled,
+    required this.onAction,
+  });
+
+  final Map<String, dynamic> member;
+  final String initials, displayName;
+  final bool isCurrentUser, enabled;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.colors(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isAdmin = member['rol_empresa'] == 'administrador';
+    final isActive = member['is_active_empresa'] != false;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: CircleAvatar(
+          radius: 18,
+          backgroundColor:
+              isAdmin ? colors.primary : scheme.secondaryContainer,
+          child: Text(
+            initials,
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              color: isAdmin ? Colors.white : scheme.onSecondaryContainer,
+            ),
+          ),
+        ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                displayName,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: isActive ? null : colors.textMuted,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (isCurrentUser)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Tú',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: scheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        subtitle: Row(
+          children: [
+            Expanded(
+              child: Text(
+                isAdmin ? 'Administrador' : 'Miembro',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+            if (!isActive)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: colors.errorSoft,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Suspendido',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: colors.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        trailing: isCurrentUser
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.more_vert, size: 18),
+                tooltip: 'Acciones',
+                visualDensity: VisualDensity.compact,
+                onPressed: enabled ? onAction : null,
+              ),
+      ),
     );
   }
 }

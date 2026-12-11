@@ -544,12 +544,45 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
         ),
       );
     }
+    // Para admin: preparamos el nombre de la sucursal activa.
+    final activeBranchName = branch != null
+        ? (branches.firstWhere(
+                (b) => b['id'] == branch,
+                orElse: () => {},
+              )['nombre'] as String?)
+        : null;
+
+    // Permite al admin cambiar entre sucursales disponibles.
+    void showBranchPicker() async {
+      if (!admin || companies.isEmpty || company == null) return;
+      final available = branches
+          .where(
+            (b) =>
+                b['empresa_id'] == company &&
+                ownBranches.any((u) => u['sucursal_id'] == b['id']),
+          )
+          .toList();
+      if (available.length <= 1) return;
+      final picked = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: const Text('Cambiar sede activa'),
+          children: [
+            for (final b in available)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, b['id'] as String),
+                child: Text(b['nombre'] as String? ?? '—'),
+              ),
+          ],
+        ),
+      );
+      if (picked != null && mounted) chooseBranch(picked);
+    }
+
     return ApplicationScaffold(
       module: AppModule.organization,
       appBar: AppBar(
-        title: Text(
-          admin ? 'Panel Administrador' : 'Mi organización',
-        ),
+        title: const Text('Mi organización'),
         actions: [
           Builder(
             builder: (context) =>
@@ -600,11 +633,33 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                         error.isEmpty,
                     loading: busy,
                     companyName: selected?['nombre'] as String?,
-                    role:
-                        ctx?.nombreRol ??
-                        (admin ? 'Administrador de empresa' : null),
+                    companyTipo: selected?['tipo'] as String?,
+                    currentBranch: activeBranchName,
+                    onChangeBranch: (branches
+                                    .where(
+                                      (b) =>
+                                          b['empresa_id'] == company &&
+                                          ownBranches.any(
+                                            (u) => u['sucursal_id'] == b['id'],
+                                          ),
+                                    )
+                                    .length >
+                                1)
+                        ? showBranchPicker
+                        : null,
                   ),
-                const SizedBox(height: AppTheme.spaceLG),
+                if (admin && (busy || error.isNotEmpty || notice.isNotEmpty)) ...[
+                  const SizedBox(height: AppTheme.spaceSM),
+                  if (busy) const LinearProgressIndicator(),
+                  if (error.isNotEmpty) Text(error),
+                  if (notice.isNotEmpty) Text(notice),
+                  if (!busy && error.isNotEmpty)
+                    TextButton(
+                      onPressed: reload,
+                      child: const Text('Reintentar carga'),
+                    ),
+                ],
+                if (!admin)
                 Card(
                     child: Padding(
                       padding: AppTheme.sectionPadding,
