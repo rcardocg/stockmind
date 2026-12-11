@@ -56,4 +56,6 @@ class RouteNames {
   static const String USERS_MANAGEMENT = '/admin/users';
   static const String CLINICS_MANAGEMENT = '/admin/clinics';
   static const String ESPECIALIDADES_MANAGEMENT = '/admin/especialidades';
+  static const String adminConsultas = '/admin/consultas';
+  static const String adminMovimientos = '/admin/movimientos';
 }

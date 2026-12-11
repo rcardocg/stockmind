@@ -23,6 +23,8 @@ import '../models/enums.dart';
 import '../models/especialidad_tipo.dart';
 import '../models/patient_model.dart';
 import '../screens/organization/organization_screen.dart';
+import '../screens/admin/admin_consultas_screen.dart';
+import '../screens/admin/admin_movimientos_screen.dart';
 import '../screens/admin/especialidades_management_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
@@ -93,17 +95,13 @@ class AppRouter {
         });
         return const SizedBox.shrink();
       }
-      final organizationRoute = const {
-        RouteNames.ADMIN_DASHBOARD,
-        RouteNames.USERS_MANAGEMENT,
-        RouteNames.CLINICS_MANAGEMENT,
-      }.contains(name);
+      final organizationRoute = name.startsWith('/admin/');
       final allowed = organizationRoute
           ? ctx.administrador
           : name.startsWith('/clinic/')
-          ? ctx.administrador || ((ctx.medico || ctx.agenda) && ctx.clinicaDisponible)
+          ? (ctx.medico || ctx.agenda) && ctx.clinicaDisponible
           : name.startsWith('/warehouse/')
-          ? ctx.administrador || ctx.warehouse
+          ? ctx.warehouse
           : false;
       if (!allowed)
         return const Scaffold(
@@ -219,5 +217,7 @@ class AppRouter {
     RouteNames.CLINICS_MANAGEMENT: (context) => const OrganizationScreen(),
     RouteNames.ESPECIALIDADES_MANAGEMENT: (context) =>
         const EspecialidadesManagementScreen(),
+    RouteNames.adminConsultas: (context) => const AdminConsultasScreen(),
+    RouteNames.adminMovimientos: (context) => const AdminMovimientosScreen(),
   };
 }

@@ -6,13 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/theme.dart';
 import '../config/theme_preference.dart';
-import '../models/enums.dart';
 import '../navigation/route_names.dart';
+import '../navigation/admin_navigation.dart';
 import '../navigation/clinical_navigation.dart';
 import '../navigation/warehouse_navigation.dart';
 import '../models/especialidad_tipo.dart';
 import '../repositories/organization_repository.dart';
 
+export '../navigation/admin_navigation.dart' show AdminSection;
 export '../navigation/clinical_navigation.dart' show ClinicalSection;
 export '../navigation/warehouse_navigation.dart' show WarehouseSection;
 
@@ -46,6 +47,7 @@ class ApplicationScaffold extends StatelessWidget {
     super.key,
     required this.module,
     this.appBar,
+    this.adminSection,
     this.clinicalSection,
     this.clinicalScope,
     this.body,
@@ -55,6 +57,7 @@ class ApplicationScaffold extends StatelessWidget {
   });
 
   final AppModule module;
+  final AdminSection? adminSection;
   final ClinicalSection? clinicalSection;
   final ClinicScope? clinicalScope;
   final PreferredSizeWidget? appBar;
@@ -98,9 +101,11 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
     final organization =
         ref.watch(organizationContextProvider) ?? OrganizationRepository.current;
     final collapsed = ref.watch(_sidebarCollapsedProvider);
-    final esMedico =
-        (organization?.medico == true) || (organization?.administrador == true);
+    final esMedico = organization?.medico == true;
     final clinicalSections = ClinicalSection.visibles(medico: esMedico);
+    final activeAdminSection =
+        page.adminSection ??
+        AdminSection.forRoute(ModalRoute.of(context)?.settings.name);
     final activeSection =
         page.clinicalSection ??
         ClinicalSection.forRoute(
@@ -130,16 +135,20 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
         (page.module == AppModule.organization &&
             Supabase.instance.client.auth.currentSession != null);
     final entries = <_ShellDestination>[
+      // Administrador de empresa: solo secciones admin (org, consultas, movimientos).
       if (companyAdmin)
-        const _ShellDestination(
-          AppModule.organization,
-          'Mi organización',
-          Icons.business_outlined,
-          RouteNames.ADMIN_DASHBOARD,
-        ),
-      if (companyAdmin ||
-          ((organization?.medico == true || organization?.agenda == true) &&
-              organization?.clinicaDisponible == true))
+        for (final section in AdminSection.values)
+          _ShellDestination(
+            AppModule.organization,
+            section.label,
+            section.icon,
+            section.route,
+            section: section,
+          ),
+      // Módulo clínico: médicos, asistentes y admins de sucursal (no companyAdmin).
+      if (!companyAdmin &&
+          (organization?.medico == true || organization?.agenda == true) &&
+          organization?.clinicaDisponible == true)
         for (final section in clinicalSections)
           _ShellDestination(
             AppModule.clinic,
@@ -159,7 +168,8 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
           Icons.assignment_outlined,
           RouteNames.clinicalForms,
         ),
-      if (companyAdmin || organization?.warehouse == true)
+      // Módulo bodega: rol inventario (no companyAdmin).
+      if (!companyAdmin && organization?.warehouse == true)
         for (final section in WarehouseSection.values)
           _ShellDestination(
             AppModule.warehouse,
@@ -168,7 +178,7 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
             section.route,
             section: section,
           ),
-      if (companyAdmin || organization?.warehouse == true)
+      if (!companyAdmin && organization?.warehouse == true)
         const _ShellDestination(
           AppModule.warehouse,
           'Solicitudes',
@@ -216,7 +226,19 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
 
         Widget? compactBottomNav;
         if (!wide) {
-          if (page.module == AppModule.clinic) {
+          if (companyAdmin) {
+            final adminSections = AdminSection.values;
+            compactBottomNav = NavigationBar(
+              selectedIndex: adminSections
+                  .indexOf(activeAdminSection)
+                  .clamp(0, adminSections.length - 1),
+              onDestinationSelected: (i) => navigate(adminSections[i].route),
+              destinations: [
+                for (final s in adminSections)
+                  NavigationDestination(icon: Icon(s.icon), label: s.label),
+              ],
+            );
+          } else if (page.module == AppModule.clinic) {
             compactBottomNav = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -289,6 +311,7 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
                       canCollapse: true,
                       destinations: entries,
                       activeModule: page.module,
+                      activeAdminSection: activeAdminSection,
                       activeSection: activeSection,
                       activeWarehouseSection: activeWarehouseSection,
                       onNavigate: navigate,
@@ -326,6 +349,7 @@ class _ApplicationSidebar extends StatelessWidget {
     required this.canCollapse,
     required this.destinations,
     required this.activeModule,
+    required this.activeAdminSection,
     required this.activeSection,
     required this.activeWarehouseSection,
     required this.onNavigate,
@@ -335,6 +359,7 @@ class _ApplicationSidebar extends StatelessWidget {
   final bool expanded, canCollapse;
   final List<_ShellDestination> destinations;
   final AppModule activeModule;
+  final AdminSection activeAdminSection;
   final ClinicalSection activeSection;
   final WarehouseSection activeWarehouseSection;
   final ValueChanged<String> onNavigate;
@@ -402,6 +427,7 @@ class _ApplicationSidebar extends StatelessWidget {
                   expanded: expanded,
                   isActive: activeModule == item.module &&
                       (item.section == null ||
+                       item.section == activeAdminSection ||
                        item.section == activeSection ||
                        item.section == activeWarehouseSection),
                   isSettingsDivider: item.module == AppModule.settings,

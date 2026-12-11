@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
 import '../../models/inventory_qr.dart';
-import '../../models/enums.dart';
 import '../../widgets/qr_configuration_dialog.dart';
 import '../../repositories/organization_repository.dart';
 import '../../navigation/route_names.dart';
@@ -900,26 +899,7 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                           child: const Text('Habilitar especialidad por sede'),
                         ),
                     ],
-                    clinicalActions: [
-                      if (ctx?.medico == true && clinicEnabled)
-                        FilledButton(
-                          onPressed: () => Navigator.pushNamed(
-                            context,
-                            RouteNames.CLINIC_HOME,
-                          ),
-                          child: const Text('Mis pacientes y consultas'),
-                        ),
-                      if (clinicEnabled &&
-                          ctx?.salud == true &&
-                          (ctx?.rol == 'secretaria' || admin))
-                        FilledButton(
-                          onPressed: () => Navigator.pushNamed(
-                            context,
-                            RouteNames.CLINIC_HOME,
-                          ),
-                          child: const Text('Registro administrativo y agenda'),
-                        ),
-                    ],
+                    clinicalActions: [],
                     clinicEnabled: clinicEnabled,
                     onChanged: () => reload(refresh: true),
                     onDoctorAssigned: (clinicId) async {
