@@ -156,7 +156,6 @@ class _OrganizationManagementSectionState
     if (userId == _uid) return;
 
     final rolEmpresa = member['rol_empresa'] as String? ?? 'miembro';
-    final isActive = member['is_active_empresa'] as bool? ?? true;
 
     final colors = AppTheme.colors(context);
     final action = await showDialog<String>(
@@ -171,10 +170,6 @@ class _OrganizationManagementSectionState
                   ? 'Quitar administrador'
                   : 'Hacer administrador',
             ),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(ctx, 'status'),
-            child: Text(isActive ? 'Suspender membresía' : 'Activar membresía'),
           ),
           if (widget.clinical)
             SimpleDialogOption(
@@ -203,28 +198,21 @@ class _OrganizationManagementSectionState
       return;
     }
 
+    // action == 'role'
     setState(() {
       busy = true;
       message = '';
     });
     try {
-      if (action == 'role') {
-        await repo.client.rpc(
-          'cambiar_rol_empresa',
-          params: {
-            'p_empresa_id': widget.empresaId,
-            'p_usuario_id': userId,
-            'p_nuevo_rol':
-                rolEmpresa == 'administrador' ? 'miembro' : 'administrador',
-          },
-        );
-      } else {
-        await repo.operate('estado_membresia', {
-          'empresa_id': widget.empresaId,
-          'usuario_id': userId,
-          'is_active': !isActive,
-        });
-      }
+      await repo.client.rpc(
+        'cambiar_rol_empresa',
+        params: {
+          'p_empresa_id': widget.empresaId,
+          'p_usuario_id': userId,
+          'p_nuevo_rol':
+              rolEmpresa == 'administrador' ? 'miembro' : 'administrador',
+        },
+      );
       widget.onChanged?.call();
       await _loadTeam();
     } catch (e) {
@@ -265,22 +253,13 @@ class _OrganizationManagementSectionState
     if (confirm != true || !mounted) return;
     setState(() { busy = true; message = ''; });
     try {
-      // Limpiar en orden: especialidades → sucursales → empresa
-      await repo.client
-          .from('medico_especialidades')
-          .delete()
-          .eq('empresa_id', widget.empresaId)
-          .eq('medico_usuario_id', userId);
-      await repo.client
-          .from('usuarios_sucursales')
-          .delete()
-          .eq('empresa_id', widget.empresaId)
-          .eq('usuario_id', userId);
-      await repo.client
-          .from('usuarios_empresas')
-          .delete()
-          .eq('empresa_id', widget.empresaId)
-          .eq('usuario_id', userId);
+      await repo.client.rpc(
+        'remover_miembro_empresa',
+        params: {
+          'p_empresa_id': widget.empresaId,
+          'p_usuario_id': userId,
+        },
+      );
       widget.onChanged?.call();
       await _loadTeam();
       if (mounted) setState(() => message = '$name fue removido del equipo.');
@@ -378,22 +357,15 @@ class _OrganizationManagementSectionState
 
     setState(() { busy = true; message = ''; });
     try {
-      // Eliminar actuales y re-insertar seleccionadas
-      await repo.client
-          .from('medico_especialidades')
-          .delete()
-          .eq('empresa_id', widget.empresaId)
-          .eq('sucursal_id', targetSucursal)
-          .eq('medico_usuario_id', userId);
-      for (final spId in picked) {
-        await repo.client.from('medico_especialidades').insert({
-          'empresa_id': widget.empresaId,
-          'sucursal_id': targetSucursal,
-          'medico_usuario_id': userId,
-          'especialidad_id': spId,
-          'is_active': true,
-        });
-      }
+      await repo.client.rpc(
+        'actualizar_especialidades_medico',
+        params: {
+          'p_empresa_id': widget.empresaId,
+          'p_sucursal_id': targetSucursal,
+          'p_medico_id': userId,
+          'p_especialidades': picked,
+        },
+      );
       if (mounted) setState(() => message = 'Especialidades actualizadas.');
     } catch (e) {
       if (mounted) setState(() => message = OrganizationRepository.describeError(e));
@@ -411,10 +383,16 @@ class _OrganizationManagementSectionState
     if (result == null || !mounted) return;
     setState(() { busy = true; message = ''; });
     try {
-      await repo.client.from('especialidades').insert({
-        'nombre': (result['nombre'] as String).trim(),
-        'es_emergencia': result['esEmergencia'] as bool,
-      });
+      await repo.client.rpc(
+        'gestionar_especialidad',
+        params: {
+          'p_accion': 'crear',
+          'p_datos': {
+            'nombre': (result['nombre'] as String).trim(),
+            'es_emergencia': result['esEmergencia'] as bool,
+          },
+        },
+      );
       await _loadAllSpecialties();
       if (mounted) setState(() => message = 'Especialidad creada.');
     } catch (e) {
@@ -435,13 +413,17 @@ class _OrganizationManagementSectionState
     if (result == null || !mounted) return;
     setState(() { busy = true; message = ''; });
     try {
-      await repo.client
-          .from('especialidades')
-          .update({
+      await repo.client.rpc(
+        'gestionar_especialidad',
+        params: {
+          'p_accion': 'actualizar',
+          'p_datos': {
+            'id': esp['id'] as String,
             'nombre': (result['nombre'] as String).trim(),
             'es_emergencia': result['esEmergencia'] as bool,
-          })
-          .eq('id', esp['id'] as String);
+          },
+        },
+      );
       await _loadAllSpecialties();
     } catch (e) {
       if (mounted) setState(() => message = OrganizationRepository.describeError(e));
@@ -477,10 +459,13 @@ class _OrganizationManagementSectionState
     if (confirm != true || !mounted) return;
     setState(() { busy = true; message = ''; });
     try {
-      await repo.client
-          .from('especialidades')
-          .delete()
-          .eq('id', esp['id'] as String);
+      await repo.client.rpc(
+        'gestionar_especialidad',
+        params: {
+          'p_accion': 'eliminar',
+          'p_datos': {'id': esp['id'] as String},
+        },
+      );
       await _loadAllSpecialties();
     } catch (e) {
       if (mounted) setState(() => message = OrganizationRepository.describeError(e));
