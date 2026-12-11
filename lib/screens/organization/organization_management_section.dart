@@ -96,9 +96,36 @@ class _OrganizationManagementSectionState
         'equipo_empresa',
         params: {'p_empresa_id': widget.empresaId},
       );
+      final team = List<Map<String, dynamic>>.from(rows as List);
+
+      // Enriquecer con rol de sede desde usuarios_sucursales
+      try {
+        var q = repo.client
+            .from('usuarios_sucursales')
+            .select('usuario_id, rol')
+            .eq('empresa_id', widget.empresaId)
+            .eq('is_active', true);
+        if (widget.sucursalId != null) {
+          q = q.eq('sucursal_id', widget.sucursalId!);
+        }
+        final sedeRows = List<Map<String, dynamic>>.from(await q as List);
+        final rolesByUser = <String, Set<String>>{};
+        for (final r in sedeRows) {
+          final uid = r['usuario_id'] as String;
+          final rol = r['rol'] as String;
+          rolesByUser.putIfAbsent(uid, Set.new).add(rol);
+        }
+        for (var i = 0; i < team.length; i++) {
+          final uid = team[i]['usuario_id'] as String;
+          team[i] = {...team[i], 'roles_sede': rolesByUser[uid]?.toList() ?? []};
+        }
+      } catch (_) {
+        // Si falla la consulta de roles de sede, seguir con datos básicos
+      }
+
       if (mounted) {
         setState(() {
-          _team = List<Map<String, dynamic>>.from(rows as List);
+          _team = team;
           _teamLoading = false;
         });
       }
@@ -1431,6 +1458,27 @@ class _MemberTile extends StatelessWidget {
   final bool isCurrentUser, enabled;
   final VoidCallback onAction;
 
+  static String _sedeRolLabel(String rol) => switch (rol) {
+    'medico' => 'Médico',
+    'secretaria' => 'Asistente',
+    'administrador_sucursal' => 'Admin de clínica',
+    'inventario' => 'Inventario',
+    'lector' => 'Consulta',
+    _ => rol,
+  };
+
+  static String _roleLabel(Map<String, dynamic> member) {
+    final sedeRoles = List<String>.from(member['roles_sede'] as List? ?? []);
+    final isAdmin = member['rol_empresa'] == 'administrador';
+
+    final parts = <String>[
+      if (isAdmin) 'Admin de empresa',
+      ...sedeRoles.map(_sedeRolLabel),
+    ];
+    if (parts.isEmpty) return 'Sin asignación de sede';
+    return parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = AppTheme.colors(context);
@@ -1490,10 +1538,11 @@ class _MemberTile extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                isAdmin ? 'Administrador' : 'Miembro',
+                _roleLabel(member),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colors.textSecondary,
                 ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
             if (!isActive)
