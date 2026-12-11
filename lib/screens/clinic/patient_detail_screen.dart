@@ -8,6 +8,7 @@
 import '../../widgets/application_scaffold.dart';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
@@ -360,7 +361,10 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     }
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
+  Widget _infoRow(IconData icon, String label, String value,
+      {String? waPhone}) {
+    final showWa =
+        waPhone != null && waPhone.isNotEmpty && _isAsistente;
     return ListTile(
       dense: true,
       leading: Icon(icon, size: 20, color: AppTheme.colors(context).primary),
@@ -375,6 +379,25 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
         value,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
       ),
+      trailing: showWa
+          ? Tooltip(
+              message: 'Enviar WhatsApp',
+              child: IconButton(
+                icon: const Icon(
+                  Icons.chat_rounded,
+                  color: Color(0xFF25D366),
+                ),
+                onPressed: () {
+                  final clean =
+                      waPhone.replaceAll(RegExp(r'[^\d+]'), '');
+                  launchUrl(
+                    Uri.parse('https://wa.me/$clean'),
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+              ),
+            )
+          : null,
     );
   }
 
@@ -391,7 +414,12 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
           ),
           _infoRow(Icons.person_rounded, 'Nombre completo', _patient.nombre),
           _infoRow(Icons.email_rounded, 'Correo', _patient.email ?? '—'),
-          _infoRow(Icons.phone_rounded, 'Teléfono', _patient.telefono ?? '—'),
+          _infoRow(
+            Icons.phone_rounded,
+            'Teléfono',
+            _patient.telefono ?? '—',
+            waPhone: _patient.telefono,
+          ),
           _infoRow(
             Icons.cake_rounded,
             'Fecha de nacimiento',
@@ -450,6 +478,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               Icons.phone_in_talk_rounded,
               'Teléfono de urgencia',
               _contactoEmergencia!.telefono,
+              waPhone: _contactoEmergencia!.telefono,
             ),
             if (_contactoEmergencia!.tipoSangre != null)
               _infoRow(

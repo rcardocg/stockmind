@@ -976,6 +976,11 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                           appointment: cita,
                           patientName: paciente?.nombre,
                           especialidadNombre: espById[cita.especialidadId],
+                          patientPhone: esAsistente
+                              ? (paciente?.telefono?.isNotEmpty == true
+                                  ? paciente!.telefono
+                                  : null)
+                              : null,
                           onRegistrarTriaje: paciente == null
                               ? null
                               : () => _iniciarTriajeModal(cita, paciente),

@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config/theme.dart';
 import '../models/appointment_model.dart';
@@ -19,6 +20,7 @@ class AppointmentCard extends StatelessWidget {
   final Appointment appointment;
   final String? patientName;
   final String? especialidadNombre;
+  final String? patientPhone;
   final VoidCallback? onTap;
   final VoidCallback? onRegistrarTriaje;
   final VoidCallback? onIniciarConsulta;
@@ -30,12 +32,16 @@ class AppointmentCard extends StatelessWidget {
     required this.appointment,
     this.patientName,
     this.especialidadNombre,
+    this.patientPhone,
     this.onTap,
     this.onRegistrarTriaje,
     this.onIniciarConsulta,
     this.onConfirmarAtendida,
     this.onCancelar,
   });
+
+  static String _cleanPhone(String phone) =>
+      phone.replaceAll(RegExp(r'[^\d+]'), '');
 
   Color _statusColor(BuildContext context, String estado) {
     switch (estado) {
@@ -108,13 +114,38 @@ class AppointmentCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             patientName ?? 'Paciente: ${appointment.patientId}',
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (patientPhone != null &&
+                            patientPhone!.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          Tooltip(
+                            message: 'WhatsApp: $patientPhone',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () {
+                                final clean = _cleanPhone(patientPhone!);
+                                launchUrl(
+                                  Uri.parse('https://wa.me/$clean'),
+                                  mode: LaunchMode.externalApplication,
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.chat_rounded,
+                                  size: 18,
+                                  color: const Color(0xFF25D366),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
