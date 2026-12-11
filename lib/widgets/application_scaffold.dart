@@ -119,12 +119,18 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
         page.clinicalScope ??
         ClinicScope.fromArg(ModalRoute.of(context)?.settings.arguments);
     void navigate(String route) {
-      if (ModalRoute.of(context)?.settings.name == route) return;
-      Navigator.pushReplacementNamed(
-        context,
-        route,
-        arguments: {'scope': scope.key},
-      );
+      final current = ModalRoute.of(context)?.settings.name;
+      if (current == route) return;
+      // Settings se apila encima para permitir regresar con el botón Atrás.
+      if (route == RouteNames.settings) {
+        Navigator.pushNamed(context, route, arguments: {'scope': scope.key});
+      } else {
+        Navigator.pushReplacementNamed(
+          context,
+          route,
+          arguments: {'scope': scope.key},
+        );
+      }
     }
 
     // El administrador de empresa ve la misma navegación que la vista previa ADMIN.
