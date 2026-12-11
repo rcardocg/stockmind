@@ -1033,7 +1033,9 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                         busy: _pendingReferrals.contains(
                           row['consulta_id'] as String,
                         ),
-                        onRespond: (action) => _respondReferral(row, action),
+                        onRespond: esAsistente
+                            ? (action) => _respondReferral(row, action)
+                            : null,
                       ),
                   },
                 ),
@@ -1106,12 +1108,12 @@ Color _urgenciaColor(String level) => switch (level) {
 class _TransferTimelineCard extends StatelessWidget {
   final Map<String, dynamic> row;
   final bool busy;
-  final void Function(String action) onRespond;
+  final void Function(String action)? onRespond;
 
   const _TransferTimelineCard({
     required this.row,
     required this.busy,
-    required this.onRespond,
+    this.onRespond,
   });
 
   @override
@@ -1205,42 +1207,44 @@ class _TransferTimelineCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    textStyle: const TextStyle(fontSize: 12),
+            if (onRespond != null) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                    onPressed: busy ? null : () => onRespond!('aceptar'),
+                    child: const Text('Confirmar'),
                   ),
-                  onPressed: busy ? null : () => onRespond('aceptar'),
-                  child: const Text('Confirmar'),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    textStyle: const TextStyle(fontSize: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(fontSize: 12),
+                    ),
+                    onPressed: busy ? null : () => onRespond!('ocupado'),
+                    icon: const Icon(Icons.event_busy_outlined, size: 14),
+                    label: const Text('Ocupado'),
                   ),
-                  onPressed: busy ? null : () => onRespond('ocupado'),
-                  icon: const Icon(Icons.event_busy_outlined, size: 14),
-                  label: const Text('Ocupado'),
-                ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    textStyle: const TextStyle(fontSize: 12),
-                    foregroundColor: Theme.of(context).colorScheme.error,
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(fontSize: 12),
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: busy ? null : () => onRespond!('rechazar'),
+                    child: const Text('Denegar'),
                   ),
-                  onPressed: busy ? null : () => onRespond('rechazar'),
-                  child: const Text('Denegar'),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
