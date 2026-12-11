@@ -275,27 +275,6 @@ class _OrganizationManagementSectionState
     if (_allSpecialties.isEmpty) await _loadAllSpecialties();
     if (!mounted) return;
 
-    // Cargar asignaciones actuales del médico en esta empresa/sucursal
-    List<Map<String, dynamic>> current = [];
-    final sucursalId = widget.sucursalId;
-    try {
-      var q = repo.client
-          .from('medico_especialidades')
-          .select('especialidad_id, sucursal_id')
-          .eq('empresa_id', widget.empresaId)
-          .eq('medico_usuario_id', userId);
-      if (sucursalId != null) {
-        current = await q.eq('sucursal_id', sucursalId);
-      } else {
-        current = await q;
-      }
-    } catch (e) {
-      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
-      return;
-    }
-
-    if (!mounted) return;
-
     if (_allSpecialties.isEmpty) {
       await showDialog(
         context: context,
@@ -306,44 +285,57 @@ class _OrganizationManagementSectionState
             'Crea especialidades en la sección "Especialidades médicas" primero.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cerrar'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
           ],
         ),
       );
       return;
     }
 
-    // Agrupar por sucursal si no hay filtro
+    // Especialidades almacenadas como uuid[] en usuarios_sucursales
+    List<Map<String, dynamic>> rows = [];
+    final sucursalId = widget.sucursalId;
+    try {
+      var q = repo.client
+          .from('usuarios_sucursales')
+          .select('especialidades, sucursal_id')
+          .eq('empresa_id', widget.empresaId)
+          .eq('usuario_id', userId);
+      if (sucursalId != null) {
+        rows = await q.eq('sucursal_id', sucursalId);
+      } else {
+        rows = await q;
+      }
+    } catch (e) {
+      if (mounted) setState(() => message = OrganizationRepository.describeError(e));
+      return;
+    }
+
+    if (!mounted) return;
+
+    // Elegir sucursal objetivo
     final targetSucursal = sucursalId ??
-        (current.isNotEmpty ? current.first['sucursal_id'] as String : null);
+        (rows.isNotEmpty ? rows.first['sucursal_id'] as String? : null);
 
     if (targetSucursal == null) {
       await showDialog(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(_displayName(member)),
-          content: const Text(
-            'Este usuario no tiene especialidades médicas asignadas en esta empresa.',
-          ),
+          content: const Text('Este usuario no tiene asignaciones de sede en esta empresa.'),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cerrar'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar')),
           ],
         ),
       );
       return;
     }
 
-    final currentIds = current
-        .where((r) => r['sucursal_id'] == targetSucursal)
-        .map((r) => r['especialidad_id'] as String)
-        .toSet();
-    final selected = currentIds.toList();
+    final row = rows.firstWhere(
+      (r) => r['sucursal_id'] == targetSucursal,
+      orElse: () => {},
+    );
+    final selected = List<String>.from(row['especialidades'] as List? ?? []);
 
     final picked = await showDialog<List<String>>(
       context: context,
