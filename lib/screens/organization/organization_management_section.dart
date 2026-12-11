@@ -183,6 +183,8 @@ class _OrganizationManagementSectionState
     if (userId == _uid) return;
 
     final rolEmpresa = member['rol_empresa'] as String? ?? 'miembro';
+    final rolesSede = List<String>.from(member['roles_sede'] as List? ?? []);
+    final esMedico = rolesSede.contains('medico');
 
     final colors = AppTheme.colors(context);
     final action = await showDialog<String>(
@@ -194,11 +196,11 @@ class _OrganizationManagementSectionState
             onPressed: () => Navigator.pop(ctx, 'role'),
             child: Text(
               rolEmpresa == 'administrador'
-                  ? 'Quitar administrador'
-                  : 'Hacer administrador',
+                  ? 'Quitar administrador de empresa'
+                  : 'Hacer administrador de empresa',
             ),
           ),
-          if (widget.clinical)
+          if (widget.clinical && esMedico)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, 'especialidades'),
               child: const Text('Cambiar especialidades médicas'),
