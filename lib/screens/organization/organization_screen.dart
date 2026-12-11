@@ -162,6 +162,12 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
           );
           if (assigned.length == 1)
             await chooseBranch(assigned.single['id'] as String);
+          else if (assigned.isNotEmpty && admin)
+            // Para administradores con varias sucursales, seleccionar la primera
+            // para que el contexto quede disponible y puedan navegar a las vistas
+            // de empresa (consultas, movimientos). Pueden cambiar de sucursal
+            // desde el panel de organización.
+            await chooseBranch(assigned.first['id'] as String);
         } else if (newAccount) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
