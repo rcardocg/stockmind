@@ -20,6 +20,7 @@ import '../../navigation/route_names.dart';
 import '../../providers/appointment_provider.dart';
 import '../../providers/especialidad_provider.dart';
 import '../../providers/patient_provider.dart';
+import '../../repositories/organization_repository.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/custom_app_bar.dart';
 import 'consulta_form_screen.dart';
@@ -172,8 +173,11 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                 'Triaje realizado para ${paciente.nombre}. PA: ${paCtrl.text}, Temp: ${tempCtrl.text}',
           );
 
-      // Preguntar si desea abrir la consulta de inmediato
-      if (mounted) {
+      // Solo el médico puede iniciar la consulta directamente desde el triaje.
+      final org = ref.read(organizationContextProvider);
+      final esMedico = org?.medico == true || org?.administrador == true;
+
+      if (esMedico && mounted) {
         final atenderAhora = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -208,6 +212,36 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
           );
         }
       }
+    }
+  }
+
+  Future<void> _confirmarAtendida(Appointment cita, Patient paciente) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Confirmar cita finalizada?'),
+        content: Text('La consulta de "${paciente.nombre}" ha concluido.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true && mounted) {
+      await ref
+          .read(appointmentsProvider.notifier)
+          .cambiarEstado(
+            cita.id,
+            'atendida',
+            descripcionAudit:
+                'Cita finalizada confirmada por asistente para ${paciente.nombre}',
+          );
     }
   }
 
@@ -318,6 +352,8 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
     final citasAsync = ref.watch(appointmentsProvider);
     final patientsAsync = ref.watch(patientsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
+    final org = ref.watch(organizationContextProvider);
+    final esAsistente = org != null && org.agenda && !org.medico;
     final scope = _scopeDe(context);
     final espLista = especialidadesAsync.valueOrNull ?? const [];
     final scopeId = scopeEspecialidadId(espLista, scope);
@@ -585,12 +621,20 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                                             paciente,
                                             scope,
                                           ),
-                                    onIniciarConsulta: paciente == null
+                                    onIniciarConsulta: esAsistente ||
+                                            paciente == null
                                         ? null
                                         : () => _abrirConsulta(
                                             cita: cita,
                                             paciente: paciente,
                                             scope: scope,
+                                          ),
+                                    onConfirmarAtendida: !esAsistente ||
+                                            paciente == null
+                                        ? null
+                                        : () => _confirmarAtendida(
+                                            cita,
+                                            paciente,
                                           ),
                                   );
                                 }).toList(),

@@ -455,7 +455,11 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                 'Triaje registrado para paciente ${paciente.nombre}. PA: ${paCtrl.text}',
           );
 
-      if (mounted) {
+      // Solo el médico puede iniciar la consulta directamente desde el triaje.
+      final org = ref.read(organizationContextProvider);
+      final esMedico = org?.medico == true || org?.administrador == true;
+
+      if (esMedico && mounted) {
         final atenderAhora = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -489,6 +493,38 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           );
         }
       }
+    }
+  }
+
+  Future<void> _confirmarAtendida(Appointment cita, Patient paciente) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('¿Confirmar cita finalizada?'),
+        content: Text(
+          'La consulta de "${paciente.nombre}" ha concluido.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirmar'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true && mounted) {
+      await ref
+          .read(appointmentsProvider.notifier)
+          .cambiarEstado(
+            cita.id,
+            'atendida',
+            descripcionAudit:
+                'Cita finalizada confirmada por asistente para ${paciente.nombre}',
+          );
     }
   }
 
@@ -648,6 +684,8 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     final patientsAsync = ref.watch(patientsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
     final referrals = ref.watch(referralsProvider).valueOrNull ?? const [];
+    final org = ref.watch(organizationContextProvider);
+    final esAsistente = org != null && org.agenda && !org.medico;
     final scope = _scope();
     final espLista = especialidadesAsync.valueOrNull ?? const <Especialidad>[];
     final scopeId = scopeEspecialidadId(espLista, scope);
@@ -814,6 +852,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                           timelineItems,
                           patientsById,
                           espById,
+                          esAsistente: esAsistente,
                         ),
                       ),
                     ),
@@ -827,8 +866,9 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
   Widget _buildTimeline(
     List<_TimelineItem> items,
     Map<String, Patient> patientsById,
-    Map<String, String> espById,
-  ) {
+    Map<String, String> espById, {
+    required bool esAsistente,
+  }) {
     if (items.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -939,10 +979,13 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                           onRegistrarTriaje: paciente == null
                               ? null
                               : () => _iniciarTriajeModal(cita, paciente),
-                          onIniciarConsulta: paciente == null
+                          onIniciarConsulta: esAsistente || paciente == null
                               ? null
                               : () =>
                                     _abrirConsulta(cita: cita, paciente: paciente),
+                          onConfirmarAtendida: !esAsistente || paciente == null
+                              ? null
+                              : () => _confirmarAtendida(cita, paciente),
                           onCancelar: cita.estado == 'pendiente'
                               ? () async {
                                   final confirm = await showDialog<bool>(

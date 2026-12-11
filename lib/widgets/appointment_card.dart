@@ -22,6 +22,7 @@ class AppointmentCard extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onRegistrarTriaje;
   final VoidCallback? onIniciarConsulta;
+  final VoidCallback? onConfirmarAtendida;
   final VoidCallback? onCancelar;
 
   const AppointmentCard({
@@ -32,6 +33,7 @@ class AppointmentCard extends StatelessWidget {
     this.onTap,
     this.onRegistrarTriaje,
     this.onIniciarConsulta,
+    this.onConfirmarAtendida,
     this.onCancelar,
   });
 
@@ -274,6 +276,20 @@ class AppointmentCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                    if (appointment.estado == 'en_atencion' &&
+                        onConfirmarAtendida != null)
+                      FilledButton.icon(
+                        onPressed: onConfirmarAtendida,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.colors(context).success,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(Icons.check_circle_rounded, size: 16),
+                        label: const Text(
+                          'Consulta Finalizada',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
                   ],
                 ),
               ],
