@@ -99,7 +99,7 @@ class _AdminConsultasScreenState extends State<AdminConsultasScreen> {
     final filtered = _filtered;
     return ApplicationScaffold(
       module: AppModule.organization,
-      adminSection: AdminSection.consultas,
+      adminSection: AdminSection.organizacion,
       appBar: CustomAppBar(
         title: 'Consultas de la organización',
         role: UserRole.ADMIN,

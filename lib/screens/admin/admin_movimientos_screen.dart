@@ -97,7 +97,7 @@ class _AdminMovimientosScreenState extends State<AdminMovimientosScreen> {
     final filtered = _filtered;
     return ApplicationScaffold(
       module: AppModule.organization,
-      adminSection: AdminSection.movimientos,
+      adminSection: AdminSection.organizacion,
       appBar: CustomAppBar(
         title: 'Movimientos de bodega',
         role: UserRole.ADMIN,

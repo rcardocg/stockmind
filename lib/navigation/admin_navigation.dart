@@ -8,17 +8,18 @@ enum AdminSection {
     'Mi organización',
     Icons.business_outlined,
     RouteNames.ADMIN_DASHBOARD,
-  ),
-  consultas(
-    'Consultas',
-    Icons.calendar_month_outlined,
-    RouteNames.adminConsultas,
-  ),
-  movimientos(
-    'Bodega',
-    Icons.swap_horiz_rounded,
-    RouteNames.adminMovimientos,
   );
+  // TODO: habilitar cuando estén listas
+  // consultas(
+  //   'Consultas',
+  //   Icons.calendar_month_outlined,
+  //   RouteNames.adminConsultas,
+  // ),
+  // movimientos(
+  //   'Bodega',
+  //   Icons.swap_horiz_rounded,
+  //   RouteNames.adminMovimientos,
+  // );
 
   const AdminSection(this.label, this.icon, this.route);
   final String label, route;
