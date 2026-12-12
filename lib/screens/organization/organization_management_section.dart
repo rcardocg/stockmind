@@ -98,11 +98,11 @@ class _OrganizationManagementSectionState
       );
       final team = List<Map<String, dynamic>>.from(rows as List);
 
-      // Enriquecer con rol de sede desde usuarios_sucursales
+      // Enriquecer con rol de sede y especialidades desde usuarios_sucursales
       try {
         var q = repo.client
             .from('usuarios_sucursales')
-            .select('usuario_id, rol')
+            .select('usuario_id, rol, especialidades')
             .eq('empresa_id', widget.empresaId)
             .eq('is_active', true);
         if (widget.sucursalId != null) {
@@ -110,14 +110,32 @@ class _OrganizationManagementSectionState
         }
         final sedeRows = List<Map<String, dynamic>>.from(await q as List);
         final rolesByUser = <String, Set<String>>{};
+        final especialidadesByUser = <String, Set<String>>{};
         for (final r in sedeRows) {
           final uid = r['usuario_id'] as String;
           final rol = r['rol'] as String;
           rolesByUser.putIfAbsent(uid, Set.new).add(rol);
+          final ids = List<String>.from(r['especialidades'] as List? ?? []);
+          especialidadesByUser.putIfAbsent(uid, Set.new).addAll(ids);
         }
+
+        // Catálogo de especialidades para resolver nombres
+        if (_allSpecialties.isEmpty) await _loadAllSpecialties();
+        final espById = {
+          for (final e in _allSpecialties)
+            e['id'] as String: e['nombre'] as String,
+        };
+
         for (var i = 0; i < team.length; i++) {
           final uid = team[i]['usuario_id'] as String;
-          team[i] = {...team[i], 'roles_sede': rolesByUser[uid]?.toList() ?? []};
+          final espIds = especialidadesByUser[uid]?.toList() ?? [];
+          final espNombres =
+              espIds.map((id) => espById[id]).whereType<String>().toList();
+          team[i] = {
+            ...team[i],
+            'roles_sede': rolesByUser[uid]?.toList() ?? [],
+            'especialidades_nombres': espNombres,
+          };
         }
       } catch (_) {
         // Si falla la consulta de roles de sede, seguir con datos básicos
@@ -1536,35 +1554,60 @@ class _MemberTile extends StatelessWidget {
               ),
           ],
         ),
-        subtitle: Row(
-          children: [
-            Expanded(
-              child: Text(
-                _roleLabel(member),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.textSecondary,
-                ),
-                overflow: TextOverflow.ellipsis,
+        subtitle: () {
+          final sedeRoles =
+              List<String>.from(member['roles_sede'] as List? ?? []);
+          final espe = List<String>.from(
+              member['especialidades_nombres'] as List? ?? []);
+          final esDoctor = sedeRoles.contains('medico');
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _roleLabel(member),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (!isActive)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: colors.errorSoft,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'Suspendido',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: colors.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ),
-            if (!isActive)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: colors.errorSoft,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'Suspendido',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: colors.error,
-                    fontWeight: FontWeight.w600,
+              if (esDoctor && espe.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    espe.join(' · '),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: colors.textMuted,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          );
+        }(),
         trailing: isCurrentUser
             ? null
             : IconButton(
