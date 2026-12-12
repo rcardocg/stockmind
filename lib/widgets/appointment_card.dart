@@ -222,6 +222,23 @@ class AppointmentCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (appointment.sucursalNombre != null) ...[
+                    const SizedBox(width: 14),
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 15,
+                      color: AppTheme.colors(context).textSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      appointment.sucursalNombre!,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.colors(context).textSecondary,
+                      ),
+                    ),
+                  ],
                 ],
               ),
               if (appointment.motivo != null &&

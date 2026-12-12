@@ -380,13 +380,17 @@ class SupabaseService {
 
   Future<List<Appointment>> getAppointments() async {
     AppLogger.log('SUPABASE_SERVICE.getAppointments() → tabla citas');
-    final rows = await _client
+    final ctx = OrganizationRepository.context;
+    // La secretaria/asistente actúa como recepción y ve todas las sucursales.
+    final selectStr = ctx.agenda ? '*, sucursales(nombre)' : '*';
+    var query = _client
         .from('citas')
-        .select()
-        .eq('empresa_id', OrganizationRepository.context.empresaId)
-        .eq('sucursal_id', OrganizationRepository.context.sucursalId)
-        .order('fecha_cita')
-        .order('hora_cita');
+        .select(selectStr)
+        .eq('empresa_id', ctx.empresaId);
+    if (!ctx.agenda) {
+      query = query.eq('sucursal_id', ctx.sucursalId);
+    }
+    final rows = await query.order('fecha_cita').order('hora_cita');
     return rows.map(Appointment.fromJson).toList();
   }
 

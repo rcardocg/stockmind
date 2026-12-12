@@ -20,6 +20,8 @@ class Appointment {
   final String? motivo;
   final String estado; // 'pendiente', 'triaje', 'en_atencion', 'atendida', 'cancelada'
   final String? consultaId;
+  final String? sucursalId;
+  final String? sucursalNombre;
   final DateTime? fechaCreacion;
   final DateTime? fechaActualizacion;
 
@@ -33,6 +35,8 @@ class Appointment {
     this.motivo,
     this.estado = 'pendiente',
     this.consultaId,
+    this.sucursalId,
+    this.sucursalNombre,
     this.fechaCreacion,
     this.fechaActualizacion,
   });
@@ -63,6 +67,9 @@ class Appointment {
       motivo: json['motivo'] as String?,
       estado: json['estado'] as String? ?? 'pendiente',
       consultaId: json['consulta_id'] as String?,
+      sucursalId: json['sucursal_id'] as String?,
+      sucursalNombre:
+          (json['sucursales'] as Map?)?['nombre'] as String?,
       fechaCreacion: json['fecha_creacion'] != null
           ? DateTime.tryParse(json['fecha_creacion'] as String)
           : null,
