@@ -60,6 +60,9 @@ dependencies:
   # Apertura de URLs externas (WhatsApp, correo, etc.)
   url_launcher: ^6.3.2
 
+  # Gráficas de series de tiempo en el histórico de pacientes
+  fl_chart: ^0.69.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -29,6 +29,7 @@ import '../../utils/app_logger.dart';
 import '../../widgets/appointment_card.dart';
 import '../../widgets/consulta_card.dart';
 import 'consulta_form_screen.dart';
+import 'patient_historico_tab.dart';
 
 // ╔════════════════════════╗
 // ║ SCREENS / CLINIC       ║
@@ -86,7 +87,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
   void initState() {
     super.initState();
     _isAsistente = ref.read(organizationContextProvider)?.agenda ?? false;
-    _tabController = TabController(length: _isAsistente ? 2 : 3, vsync: this);
+    _tabController = TabController(length: _isAsistente ? 2 : 4, vsync: this);
     _tabController.addListener(() {
       if (_tabIndex != _tabController.index) {
         setState(() => _tabIndex = _tabController.index);
@@ -811,6 +812,15 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
     );
   }
 
+  Widget _buildHistoricoTab() {
+    final consultasAsync = ref.watch(consultasProvider(_patient.id));
+    return consultasAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => Center(child: Text('Error: $e')),
+      data: (consultas) => PatientHistoricoTab(consultas: consultas),
+    );
+  }
+
   Widget _buildCitasTab() {
     final citasAsync = ref.watch(appointmentsProvider);
     final especialidadesAsync = ref.watch(especialidadesProvider);
@@ -904,6 +914,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               : const [
                   Tab(text: 'Información'),
                   Tab(text: 'Historial Clínico'),
+                  Tab(text: 'Histórico'),
                   Tab(text: 'Citas'),
                 ],
         ),
@@ -916,6 +927,7 @@ class _PatientDetailScreenState extends ConsumerState<PatientDetailScreen>
               : [
                   _buildInformacionTab(),
                   _buildConsultasTab(),
+                  _buildHistoricoTab(),
                   _buildCitasTab(),
                 ],
         ),
