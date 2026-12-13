@@ -6,6 +6,7 @@
 /// ═════════════════════════════════════════════
 
 import 'package:flutter/foundation.dart';
+import '../models/shelf_compartment_model.dart';
 import '../models/shelf_model.dart';
 import '../services/supabase_service.dart';
 
@@ -38,5 +39,15 @@ class ShelfRepository {
   Future<void> deleteShelf(String shelfId) async {
     debugPrint('[STOCKMIND] [SHELF_REPOSITORY] Repository.deleteShelf($shelfId) → [calling service]');
     await _supabaseService.deleteShelf(shelfId);
+  }
+
+  Future<List<ShelfCompartment>> getCompartments(String estanteriaId) async {
+    debugPrint('[STOCKMIND] [SHELF_REPOSITORY] Repository.getCompartments($estanteriaId) → [calling service]');
+    return _supabaseService.getCompartments(estanteriaId);
+  }
+
+  Future<void> upsertCompartment(ShelfCompartment c) async {
+    debugPrint('[STOCKMIND] [SHELF_REPOSITORY] Repository.upsertCompartment(${c.estanteriaId}/${c.compartimento}) → [calling service]');
+    await _supabaseService.upsertCompartment(c);
   }
 }

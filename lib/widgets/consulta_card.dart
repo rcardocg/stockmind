@@ -368,7 +368,7 @@ class _ConsultaCardState extends State<ConsultaCard> {
                       'Temp: ${c.temperatura}°C',
                     ),
                   if (c.peso != null)
-                    _vitalChip(Icons.scale_rounded, 'Peso: ${c.peso} kg'),
+                    _vitalChip(Icons.scale_rounded, 'Peso: ${c.peso} lb'),
                   if (c.altura != null)
                     _vitalChip(Icons.height_rounded, 'Alt: ${c.altura} cm'),
                 ],

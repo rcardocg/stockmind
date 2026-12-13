@@ -21,11 +21,13 @@ class OrganizationManagementSection extends StatefulWidget {
     this.settingsActions = const [],
     this.clinicalActions = const [],
     this.sites = const [],
+    this.bodegas = const [],
     this.showSites = false,
   });
 
   final List<Widget> staffActions, settingsActions, clinicalActions;
   final List<Map<String, dynamic>> sites;
+  final List<Map<String, dynamic>> bodegas;
   final bool showSites;
   final String empresaId;
   final String? sucursalId;
@@ -1139,10 +1141,30 @@ class _OrganizationManagementSectionState
     final warehouse = WarehouseBentoCard(
       title: 'Bodegas',
       subtitle: 'Sedes destinadas al almacenamiento de tu empresa.',
-      child: _link(
-        'Registrar bodega',
-        Icons.warehouse_outlined,
-        enabled ? () => _createSite('bodega') : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showSites && widget.bodegas.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppTheme.spaceSM),
+              child: Text('Todavía no hay bodegas registradas.'),
+            ),
+          for (final bod in widget.bodegas.where((_) => widget.showSites))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppTheme.spaceSM),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.warehouse_rounded),
+                title: Text('${bod['nombre'] ?? ''}'),
+                subtitle: Text('${bod['codigo'] ?? ''}'),
+              ),
+            ),
+          _link(
+            'Registrar bodega',
+            Icons.warehouse_outlined,
+            enabled ? () => _createSite('bodega') : null,
+          ),
+        ],
       ),
     );
     final settings = WarehouseBentoCard(

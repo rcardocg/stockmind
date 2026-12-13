@@ -876,6 +876,13 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                               b['tipo_sede'] != 'bodega',
                         )
                         .toList(),
+                    bodegas: branches
+                        .where(
+                          (b) =>
+                              b['empresa_id'] == company &&
+                              b['tipo_sede'] == 'bodega',
+                        )
+                        .toList(),
                     staffActions: [
                       TextButton(
                         onPressed: busy || baseSchema ? null : invite,

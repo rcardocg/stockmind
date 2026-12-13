@@ -7,9 +7,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../config/theme.dart';
 import '../../models/enums.dart';
+import '../../models/shelf_compartment_model.dart';
 import '../../models/shelf_model.dart';
 import '../../navigation/route_names.dart';
+import 'shelf_detail_screen.dart';
+import 'shelves_screen.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/shelf_compartment_provider.dart';
 import '../../providers/shelf_provider.dart';
 import '../../repositories/organization_repository.dart';
 import '../../widgets/application_scaffold.dart';
@@ -27,6 +31,10 @@ class ShelfWeightSummary {
     this.productName,
     this.productUnit,
     this.stockDisponible,
+    this.pesoUnidadG,
+    this.minimoUnidades,
+    this.tempMinC,
+    this.tempMaxC,
   });
 
   final String shelfId;
@@ -36,12 +44,37 @@ class ShelfWeightSummary {
   final String? productUnit;
   final num? stockDisponible;
 
+  /// Peso de una unidad según estante_compartimentos (null si no configurado).
+  final double? pesoUnidadG;
+
+  /// Mínimo de unidades antes de alerta.
+  final int? minimoUnidades;
+
+  /// Temperatura mínima configurada en °C (null = sin límite).
+  final double? tempMinC;
+
+  /// Temperatura máxima configurada en °C (null = sin límite).
+  final double? tempMaxC;
+
   WeightReading? get latest =>
       readings.isEmpty ? null : readings.reduce((a, b) => a.ts.isAfter(b.ts) ? a : b);
 
   num get latestWeight => latest?.pesoGramos ?? 0;
   bool get hasWeight => latestWeight > 0;
   bool get hasReadings => readings.isNotEmpty;
+
+  /// Unidades calculadas: peso actual / peso por unidad. Null si no configurado.
+  double? get unidadesActuales {
+    if (pesoUnidadG == null || pesoUnidadG! <= 0) return null;
+    return latestWeight.toDouble() / pesoUnidadG!;
+  }
+
+  /// True si las unidades están por debajo del mínimo configurado.
+  bool get bajoMinimo {
+    final u = unidadesActuales;
+    if (u == null || minimoUnidades == null) return false;
+    return u < minimoUnidades!;
+  }
 }
 
 class WeightReading {
@@ -142,7 +175,26 @@ final shelfWeightProvider =
     }
   }
 
-  // 5. Construir summaries por estantería
+  // 5. Cargar configuración de compartimentos para calcular unidades
+  //    Mapeamos (estanteria_id, inventario_id) → {pesoUnidadG, minimoUnidades}
+  final compartRows = await supabase
+      .from('estante_compartimentos')
+      .select('estanteria_id, inventario_id, peso_unidad_g, minimo_unidades, temp_min_c, temp_max_c')
+      .inFilter('estanteria_id', shelfIds);
+
+  // Mapa: estanteria_id → primer compartimento con inventario_id coincidente
+  // Si no hay inventario_id en el compartimento, tomamos el primero disponible
+  final Map<String, Map<String, dynamic>> shelfCompartConfig = {};
+  for (final row in compartRows) {
+    final sid = row['estanteria_id'] as String?;
+    if (sid == null) continue;
+    // Preferir el compartimento cuyo inventario_id coincida con el de la última lectura
+    if (!shelfCompartConfig.containsKey(sid)) {
+      shelfCompartConfig[sid] = row;
+    }
+  }
+
+  // 6. Construir summaries por estantería
   return shelves.map((shelf) {
     final sid = shelf['id'] as String;
     final shelfReadings = readings
@@ -161,6 +213,14 @@ final shelfWeightProvider =
         shelfToProduct[sid];
     final product = productId != null ? products[productId] : null;
 
+    // Buscar compartimento más relevante: preferir el que coincide con inventario_id de la lectura
+    Map<String, dynamic>? compartConfig;
+    if (productId != null) {
+      compartConfig = compartRows.where((r) =>
+          r['estanteria_id'] == sid && r['inventario_id'] == productId).firstOrNull;
+    }
+    compartConfig ??= shelfCompartConfig[sid];
+
     return ShelfWeightSummary(
       shelfId: sid,
       shelfCode: shelf['codigo'] as String? ?? sid.substring(0, 8),
@@ -168,6 +228,10 @@ final shelfWeightProvider =
       productName: product?['nombre'] as String?,
       productUnit: product?['unidad_base'] as String?,
       stockDisponible: shelfStock[sid],
+      pesoUnidadG: (compartConfig?['peso_unidad_g'] as num?)?.toDouble(),
+      minimoUnidades: compartConfig?['minimo_unidades'] as int?,
+      tempMinC: (compartConfig?['temp_min_c'] as num?)?.toDouble(),
+      tempMaxC: (compartConfig?['temp_max_c'] as num?)?.toDouble(),
     );
   }).toList()
     ..sort((a, b) {
@@ -336,6 +400,7 @@ class _DetallesScreenState extends ConsumerState<DetallesScreen> {
   Widget build(BuildContext context) {
     final ctx = ref.watch(organizationContextProvider) ?? OrganizationRepository.current;
     final isAdmin = ctx?.administrador == true;
+    final consultaOnly = ctx?.consultaOnly == true;
     final shelvesAsync = ref.watch(shelfWeightProvider);
     final availableAsync = ref.watch(availableSensorsProvider);
 
@@ -345,7 +410,7 @@ class _DetallesScreenState extends ConsumerState<DetallesScreen> {
         title: 'Sensores IoT',
         role: UserRole.WAREHOUSE,
       ),
-      floatingActionButton: isAdmin
+      floatingActionButton: isAdmin && !consultaOnly
           ? FloatingActionButton.extended(
               onPressed: _createSensor,
               icon: const Icon(Icons.add_rounded),
@@ -390,6 +455,73 @@ class _SensoresContent extends ConsumerStatefulWidget {
 
 class _SensoresContentState extends ConsumerState<_SensoresContent> {
   bool _busy = false;
+
+  Future<void> _editCompartment(ShelfWeightSummary s) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _CompartmentQuickDialog(
+        shelf: Shelf(id: s.shelfId, codigo: s.shelfCode),
+      ),
+    );
+    ref.invalidate(shelfWeightProvider);
+  }
+
+  Future<void> _addReading(ShelfWeightSummary s) async {
+    final ctrl = TextEditingController();
+    final grams = await showDialog<num>(
+      context: context,
+      builder: (dlg) => AlertDialog(
+        title: Text('Peso manual · ${s.shelfCode}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Peso en gramos',
+            suffixText: 'g',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (v) {
+            final n = num.tryParse(v);
+            if (n != null) Navigator.pop(dlg, n);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dlg),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final n = num.tryParse(ctrl.text);
+              if (n != null) Navigator.pop(dlg, n);
+            },
+            child: const Text('Registrar'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (grams == null || !mounted) return;
+    try {
+      await Supabase.instance.client.from('lecturas_peso').insert({
+        'estanteria_id': s.shelfId,
+        'peso_gramos': grams,
+      });
+      ref.invalidate(shelfWeightProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${grams}g registrado en ${s.shelfCode}.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo registrar: $e')),
+        );
+      }
+    }
+  }
 
   Future<void> _claim(Map<String, dynamic> sensor) async {
     final ctx = OrganizationRepository.current;
@@ -447,9 +579,10 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
   Widget build(BuildContext context) {
     final summaries = widget.summaries;
     final available = widget.availableAsync.valueOrNull ?? [];
-    final ctxAdmin = ref.watch(organizationContextProvider)?.administrador
-        ?? OrganizationRepository.current?.administrador;
-    final isAdmin = ctxAdmin == true;
+    final orgCtx = ref.watch(organizationContextProvider)
+        ?? OrganizationRepository.current;
+    final isAdmin = orgCtx?.administrador == true;
+    final consultaOnly = orgCtx?.consultaOnly == true;
 
     final active = summaries.where((s) => s.hasWeight).toList();
     final inactive =
@@ -512,7 +645,7 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
         const SizedBox(height: AppTheme.spaceLG),
 
         // Sensores sin vincular (solo admin)
-        if (isAdmin && available.isNotEmpty) ...[
+        if (isAdmin && !consultaOnly && available.isNotEmpty) ...[
           WarehouseBentoCard(
             title: 'Sin vincular',
             subtitle:
@@ -562,7 +695,13 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
               subtitle: 'Reportando peso actualmente',
               child: Column(
                 children: [
-                  for (final s in active) _SensorTile.linked(summary: s),
+                  for (final s in active)
+                    _SensorTile.linked(
+                      summary: s,
+                      canEdit: true,
+                      onAddReading: () => _addReading(s),
+                      onEditCompartment: () => _editCompartment(s),
+                    ),
                 ],
               ),
             ),
@@ -574,7 +713,13 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
               subtitle: 'Última lectura registrada fue 0 g',
               child: Column(
                 children: [
-                  for (final s in inactive) _SensorTile.linked(summary: s),
+                  for (final s in inactive)
+                    _SensorTile.linked(
+                      summary: s,
+                      canEdit: true,
+                      onAddReading: () => _addReading(s),
+                      onEditCompartment: () => _editCompartment(s),
+                    ),
                 ],
               ),
             ),
@@ -586,7 +731,13 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
               subtitle: 'Registrados pero el sensor no ha enviado datos aún',
               child: Column(
                 children: [
-                  for (final s in noReadings) _SensorTile.linked(summary: s),
+                  for (final s in noReadings)
+                    _SensorTile.linked(
+                      summary: s,
+                      canEdit: true,
+                      onAddReading: () => _addReading(s),
+                      onEditCompartment: () => _editCompartment(s),
+                    ),
                 ],
               ),
             ),
@@ -601,8 +752,13 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
             runSpacing: AppTheme.spaceSM,
             children: [
               OutlinedButton.icon(
-                onPressed: () =>
-                    Navigator.pushNamed(context, RouteNames.SHELVES),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ShelvesScreen(),
+                    settings: const RouteSettings(name: RouteNames.SHELVES),
+                  ),
+                ),
                 icon: const Icon(Icons.warehouse_outlined),
                 label: const Text('Gestionar estanterías'),
               ),
@@ -624,18 +780,34 @@ class _SensoresContentState extends ConsumerState<_SensoresContent> {
 // ─── Tile unificado de sensor ─────────────────────────────────────────────────
 
 class _SensorTile extends StatelessWidget {
-  const _SensorTile.linked({required this._summary})
-      : _sensor = null,
+  const _SensorTile.linked({
+    required ShelfWeightSummary summary,
+    bool canEdit = false,
+    VoidCallback? onAddReading,
+    VoidCallback? onEditCompartment,
+  })  : _summary = summary,
+        _canEdit = canEdit,
+        _onAddReading = onAddReading,
+        _onEditCompartment = onEditCompartment,
+        _sensor = null,
         _onClaim = null;
 
   const _SensorTile.unlinked({
-    required this._sensor,
-    this._onClaim,
-  }) : _summary = null;
+    required Map<String, dynamic> sensor,
+    VoidCallback? onClaim,
+  })  : _sensor = sensor,
+        _onClaim = onClaim,
+        _summary = null,
+        _canEdit = false,
+        _onAddReading = null,
+        _onEditCompartment = null;
 
   final ShelfWeightSummary? _summary;
   final Map<String, dynamic>? _sensor;
   final VoidCallback? _onClaim;
+  final VoidCallback? _onAddReading;
+  final VoidCallback? _onEditCompartment;
+  final bool _canEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -699,15 +871,46 @@ class _SensorTile extends StatelessWidget {
               '${s.latestWeight} g · ${s.readings.length} lectura${s.readings.length == 1 ? '' : 's'} · $timeAgo'
             else
               'Sin lecturas',
+            if (s.unidadesActuales != null)
+              '${s.unidadesActuales!.toStringAsFixed(1)} unid.',
             if (s.stockDisponible != null)
               'Stock: ${s.stockDisponible} ${s.productUnit ?? ''}'.trim(),
+            if (s.tempMinC != null || s.tempMaxC != null)
+              '${s.tempMinC?.toStringAsFixed(1) ?? '—'}°C – ${s.tempMaxC?.toStringAsFixed(1) ?? '—'}°C',
           ].join(' · '),
           style:
               TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
-        trailing: s.readings.length > 1
-            ? _MiniSparkline(readings: s.readings.take(10).toList())
-            : null,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (s.bajoMinimo)
+              Tooltip(
+                message: 'Bajo mínimo (${s.minimoUnidades} unid. requeridas)',
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: 20,
+                  color: scheme.error,
+                ),
+              ),
+            if (s.readings.length > 1)
+              _MiniSparkline(readings: s.readings.take(10).toList()),
+            if (_canEdit) ...[
+              IconButton(
+                tooltip: 'Registrar peso manual',
+                icon: const Icon(Icons.scale_outlined, size: 20),
+                visualDensity: VisualDensity.compact,
+                onPressed: _onAddReading,
+              ),
+              IconButton(
+                tooltip: 'Editar compartimento',
+                icon: const Icon(Icons.tune_rounded, size: 20),
+                visualDensity: VisualDensity.compact,
+                onPressed: _onEditCompartment,
+              ),
+            ],
+          ],
+        ),
       );
     }
 
@@ -755,6 +958,462 @@ class _SensorTile extends StatelessWidget {
           visualDensity: VisualDensity.compact,
         ),
       ),
+    );
+  }
+}
+
+// ─── Sparkline mínimo ─────────────────────────────────────────────────────────
+
+// ─── Modal de edición rápida de compartimento ────────────────────────────────
+
+class _CompartmentQuickDialog extends ConsumerStatefulWidget {
+  const _CompartmentQuickDialog({required this.shelf});
+  final Shelf shelf;
+
+  @override
+  ConsumerState<_CompartmentQuickDialog> createState() =>
+      _CompartmentQuickDialogState();
+}
+
+class _CompartmentQuickDialogState
+    extends ConsumerState<_CompartmentQuickDialog> {
+  int _extraSlots = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final compartmentsAsync =
+        ref.watch(shelfCompartmentsProvider(widget.shelf.id));
+
+    return AlertDialog(
+      title: Text('Compartimentos · ${widget.shelf.codigo}'),
+      contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
+      content: SizedBox(
+        width: 480,
+        child: compartmentsAsync.when(
+          loading: () =>
+              const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
+          error: (e, _) => Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text('Error: $e'),
+          ),
+          data: (compartments) {
+            final nums = compartments.map((c) => c.compartimento).toSet();
+            final maxExisting = nums.isEmpty ? 0 : nums.reduce((a, b) => a > b ? a : b);
+            final total = maxExisting + _extraSlots;
+            final slots = total == 0 ? 1 : total;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (int i = 1; i <= slots; i++) ...[
+                    _CompartmentSection(
+                      shelf: widget.shelf,
+                      numero: i,
+                      existing: compartments
+                          .where((c) => c.compartimento == i)
+                          .firstOrNull,
+                    ),
+                    if (i < slots) const Divider(height: 24),
+                  ],
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _extraSlots++),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Agregar compartimento'),
+                  ),
+                  const SizedBox(height: 4),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cerrar'),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Sección de un compartimento dentro del modal ─────────────────────────────
+
+class _CompartmentSection extends ConsumerStatefulWidget {
+  const _CompartmentSection({
+    required this.shelf,
+    required this.numero,
+    this.existing,
+  });
+  final Shelf shelf;
+  final int numero;
+  final ShelfCompartment? existing;
+
+  @override
+  ConsumerState<_CompartmentSection> createState() =>
+      _CompartmentSectionState();
+}
+
+class _CompartmentSectionState extends ConsumerState<_CompartmentSection> {
+  late final TextEditingController _productoCtrl;
+  late final TextEditingController _pesoCtrl;
+  late final TextEditingController _minimoCtrl;
+  late final TextEditingController _tempMinCtrl;
+  late final TextEditingController _tempMaxCtrl;
+  String? _inventarioId;
+  String? _inventarioNombre;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _productoCtrl = TextEditingController(text: e?.producto ?? '');
+    _pesoCtrl = TextEditingController(
+      text: e != null && e.pesoUnidadG > 0 ? e.pesoUnidadG.toString() : '',
+    );
+    _minimoCtrl = TextEditingController(
+      text: e?.minimoUnidades.toString() ?? '1',
+    );
+    _tempMinCtrl = TextEditingController(
+      text: e?.tempMinC?.toString() ?? '',
+    );
+    _tempMaxCtrl = TextEditingController(
+      text: e?.tempMaxC?.toString() ?? '',
+    );
+    _inventarioId = e?.inventarioId;
+  }
+
+  @override
+  void dispose() {
+    _productoCtrl.dispose();
+    _pesoCtrl.dispose();
+    _minimoCtrl.dispose();
+    _tempMinCtrl.dispose();
+    _tempMaxCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickInventario() async {
+    final rows = await Supabase.instance.client
+        .from('inventario')
+        .select('id, nombre, sku')
+        .eq('is_active', true)
+        .order('nombre');
+    if (!mounted) return;
+    final items = List<Map<String, dynamic>>.from(rows as List);
+    final picked = await _showInventarioPicker(context, items);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _inventarioId = picked['id'] as String;
+      _inventarioNombre = (picked['nombre'] as String?)?.isNotEmpty == true
+          ? picked['nombre'] as String
+          : picked['sku'] as String;
+      if (_productoCtrl.text.isEmpty) {
+        _productoCtrl.text = _inventarioNombre ?? '';
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    final producto = _productoCtrl.text.trim();
+    if (producto.isEmpty) {
+      setState(() => _error = 'El nombre del producto es obligatorio.');
+      return;
+    }
+    final peso = double.tryParse(_pesoCtrl.text.trim()) ?? 0;
+    if (peso <= 0) {
+      setState(() => _error = 'El peso por unidad debe ser mayor a 0.');
+      return;
+    }
+    final minimo = int.tryParse(_minimoCtrl.text.trim()) ?? 0;
+    final tempMin = _tempMinCtrl.text.trim().isEmpty
+        ? null
+        : double.tryParse(_tempMinCtrl.text.trim());
+    final tempMax = _tempMaxCtrl.text.trim().isEmpty
+        ? null
+        : double.tryParse(_tempMaxCtrl.text.trim());
+    if ((_tempMinCtrl.text.trim().isNotEmpty && tempMin == null) ||
+        (_tempMaxCtrl.text.trim().isNotEmpty && tempMax == null)) {
+      setState(() => _error = 'Ingresa valores numéricos válidos para temperatura.');
+      return;
+    }
+    if (tempMin != null && tempMax != null && tempMin >= tempMax) {
+      setState(() => _error = 'Temp. mínima debe ser menor que la máxima.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final compartment = ShelfCompartment(
+        id: widget.existing?.id ?? '',
+        estanteriaId: widget.shelf.id,
+        compartimento: widget.numero,
+        producto: producto,
+        inventarioId: _inventarioId,
+        pesoUnidadG: peso,
+        minimoUnidades: minimo,
+        tempMinC: tempMin,
+        tempMaxC: tempMax,
+      );
+      await ref
+          .read(shelfCompartmentsProvider(widget.shelf.id).notifier)
+          .upsert(compartment);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Compartimento ${widget.numero} guardado.'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Error al guardar: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppTheme.colors(context);
+    final hasData = widget.existing != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 14,
+              backgroundColor:
+                  hasData ? colors.primarySoft : colors.borderSubtle,
+              foregroundColor:
+                  hasData ? colors.primary : colors.textMuted,
+              child: Text(
+                '${widget.numero}',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Compartimento ${widget.numero}',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            if (hasData) ...[
+              const Spacer(),
+              Icon(Icons.check_circle_outline, size: 16, color: colors.success),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _productoCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Producto',
+            hintText: 'ej. Alcohol, Gasas',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: _pickInventario,
+          borderRadius: BorderRadius.circular(8),
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Producto en inventario (opcional)',
+              isDense: true,
+              border: OutlineInputBorder(),
+              suffixIcon: Icon(Icons.search_rounded, size: 18),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            child: Text(
+              _inventarioNombre ??
+                  (widget.existing?.inventarioId != null
+                      ? widget.existing!.inventarioId!.substring(0, 8)
+                      : 'Sin vincular'),
+              style: TextStyle(
+                color: _inventarioId != null ? colors.textPrimary : colors.textMuted,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _pesoCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Peso/unidad (g)',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _minimoCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Mínimo unidades',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _tempMinCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Temp. mín (°C)',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _tempMaxCtrl,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Temp. máx (°C)',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 6),
+          Text(_error!, style: TextStyle(fontSize: 12, color: colors.error)),
+        ],
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    height: 16,
+                    width: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : Text('Guardar compartimento ${widget.numero}'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Picker de inventario (inline) ────────────────────────────────────────────
+
+Future<Map<String, dynamic>?> _showInventarioPicker(
+  BuildContext context,
+  List<Map<String, dynamic>> items,
+) {
+  return showDialog<Map<String, dynamic>>(
+    context: context,
+    builder: (ctx) => _InventarioPickerDialog(items: items),
+  );
+}
+
+class _InventarioPickerDialog extends StatefulWidget {
+  const _InventarioPickerDialog({required this.items});
+  final List<Map<String, dynamic>> items;
+
+  @override
+  State<_InventarioPickerDialog> createState() =>
+      _InventarioPickerDialogState();
+}
+
+class _InventarioPickerDialogState extends State<_InventarioPickerDialog> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = widget.items.where((item) {
+      final nombre = (item['nombre'] as String? ?? '').toLowerCase();
+      final sku = (item['sku'] as String? ?? '').toLowerCase();
+      return nombre.contains(_query) || sku.contains(_query);
+    }).toList();
+
+    return AlertDialog(
+      title: const Text('Seleccionar producto'),
+      contentPadding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Buscar...',
+                  prefixIcon: Icon(Icons.search),
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                onChanged: (v) => setState(() => _query = v.toLowerCase()),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: filtered.length,
+                itemBuilder: (ctx, i) {
+                  final item = filtered[i];
+                  final nombre = item['nombre'] as String?;
+                  final sku = item['sku'] as String? ?? '';
+                  return ListTile(
+                    dense: true,
+                    title: Text(nombre?.isNotEmpty == true ? nombre! : sku),
+                    subtitle: nombre?.isNotEmpty == true ? Text(sku) : null,
+                    onTap: () => Navigator.pop(ctx, item),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+      ],
     );
   }
 }

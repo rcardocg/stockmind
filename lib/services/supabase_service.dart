@@ -15,6 +15,7 @@ import '../models/especialidad_model.dart';
 import '../models/inventory_item_model.dart';
 import '../models/patient_model.dart';
 import '../models/product_lot_model.dart';
+import '../models/shelf_compartment_model.dart';
 import '../models/shelf_model.dart';
 import '../utils/app_logger.dart';
 import '../repositories/inventory_flow_repository.dart';
@@ -381,17 +382,36 @@ class SupabaseService {
   Future<List<Appointment>> getAppointments() async {
     AppLogger.log('SUPABASE_SERVICE.getAppointments() → tabla citas');
     final ctx = OrganizationRepository.context;
-    // La secretaria/asistente actúa como recepción y ve todas las sucursales.
-    final selectStr = ctx.agenda ? '*, sucursales(nombre)' : '*';
+
     var query = _client
         .from('citas')
-        .select(selectStr)
+        .select('*')
         .eq('empresa_id', ctx.empresaId);
     if (!ctx.agenda) {
       query = query.eq('sucursal_id', ctx.sucursalId);
     }
     final rows = await query.order('fecha_cita').order('hora_cita');
-    return rows.map(Appointment.fromJson).toList();
+
+    // citas no tiene FK a sucursales → resolvemos nombres por separado.
+    Map<String, String> sucursalNames = {};
+    if (ctx.agenda) {
+      final sRows = await _client
+          .from('sucursales')
+          .select('id, nombre')
+          .eq('empresa_id', ctx.empresaId);
+      for (final s in sRows) {
+        sucursalNames[s['id'] as String] = s['nombre'] as String;
+      }
+    }
+
+    return rows.map((r) {
+      final map = Map<String, dynamic>.from(r);
+      final sid = map['sucursal_id'] as String?;
+      if (sid != null && sucursalNames.containsKey(sid)) {
+        map['sucursales'] = {'nombre': sucursalNames[sid]};
+      }
+      return Appointment.fromJson(map);
+    }).toList();
   }
 
   Future<List<Appointment>> getAppointmentsByPatient(String patientId) async {
@@ -662,11 +682,13 @@ class SupabaseService {
   }
 
   Future<void> updateShelf(Shelf shelf) async {
-    await InventoryFlowRepository().execute(
-      InventoryFlowRepository.operationId(),
-      'guardar_ubicacion',
-      shelf.toJson(),
-    );
+    AppLogger.log('SUPABASE_SERVICE.updateShelf(${shelf.id})');
+    await _client.from('estanterias').update({
+      'codigo': shelf.codigo,
+      'capacidad': shelf.capacidad,
+      'condiciones': shelf.condiciones,
+      'is_active': shelf.isActive,
+    }).eq('id', shelf.id);
   }
 
   Future<void> deleteShelf(String shelfId) async {
@@ -680,6 +702,24 @@ class SupabaseService {
       InventoryFlowRepository.operationId(),
       'guardar_ubicacion',
       row,
+    );
+  }
+
+  Future<List<ShelfCompartment>> getCompartments(String estanteriaId) async {
+    AppLogger.log('SUPABASE_SERVICE.getCompartments($estanteriaId)');
+    final rows = await _client
+        .from('estante_compartimentos')
+        .select()
+        .eq('estanteria_id', estanteriaId)
+        .order('compartimento');
+    return rows.map((r) => ShelfCompartment.fromJson(Map<String, dynamic>.from(r))).toList();
+  }
+
+  Future<void> upsertCompartment(ShelfCompartment c) async {
+    AppLogger.log('SUPABASE_SERVICE.upsertCompartment(${c.estanteriaId}/${c.compartimento})');
+    await _client.from('estante_compartimentos').upsert(
+      c.toJson(),
+      onConflict: 'estanteria_id,compartimento',
     );
   }
 

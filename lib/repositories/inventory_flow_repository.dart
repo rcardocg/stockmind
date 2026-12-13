@@ -96,6 +96,26 @@ class InventoryFlowRepository {
     return rows.map((r) => Map<String, dynamic>.from(r)).toList();
   }
 
+  Future<void> updateLotMetadata(
+    String lotId, {
+    required String numeroLote,
+    String? fechaVencimiento,
+    String? condicionesAlmacenamiento,
+  }) async {
+    if (OrganizationRepository.context.consultaOnly)
+      throw StateError(OrganizationRepository.consultationNotice);
+    await _client
+        .from('lotes')
+        .update({
+          'numero_lote': numeroLote,
+          'fecha_vencimiento': fechaVencimiento,
+          if (condicionesAlmacenamiento != null)
+            'condiciones_almacenamiento': condicionesAlmacenamiento,
+        })
+        .eq('id', lotId)
+        .eq('empresa_id', OrganizationRepository.context.empresaId);
+  }
+
   Future<List<Map<String, dynamic>>> rows(String table) async {
     if (OrganizationRepository.context.consultaOnly)
       throw StateError(OrganizationRepository.consultationNotice);

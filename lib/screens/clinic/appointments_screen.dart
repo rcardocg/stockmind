@@ -408,7 +408,7 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                       child: TextField(
                         controller: pesoCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Peso (kg)',
+                          labelText: 'Peso (lb)',
                           isDense: true,
                         ),
                         keyboardType: const TextInputType.numberWithOptions(

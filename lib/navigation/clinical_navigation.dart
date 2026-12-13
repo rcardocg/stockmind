@@ -7,7 +7,7 @@ enum ClinicalSection {
   home('Inicio', Icons.home_outlined, RouteNames.CLINIC_HOME, false),
   censo('Censo', Icons.format_list_bulleted_outlined, RouteNames.chivoCenso, true),
   agenda('Agenda', Icons.calendar_month_outlined, RouteNames.APPOINTMENTS, false),
-  patients('Pacientes', Icons.people_outline, RouteNames.PATIENTS_LIST, false),
+  patients('Pacientes', Icons.people_outline, RouteNames.PATIENTS_LIST, true),
   transfers('Traspasos', Icons.forward_to_inbox_outlined, RouteNames.transfers, false);
 
   const ClinicalSection(this.label, this.icon, this.route, this.soloMedico);

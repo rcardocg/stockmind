@@ -184,13 +184,6 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
             section.route,
             section: section,
           ),
-      if (!companyAdmin && organization?.warehouse == true)
-        const _ShellDestination(
-          AppModule.warehouse,
-          'Solicitudes',
-          Icons.notifications_active_outlined,
-          RouteNames.solicitudesBodega,
-        ),
       const _ShellDestination(
         AppModule.settings,
         'Configuración',
@@ -234,16 +227,19 @@ class _ApplicationShellState extends ConsumerState<_ApplicationShell> {
         if (!wide) {
           if (companyAdmin) {
             final adminSections = AdminSection.values;
-            compactBottomNav = NavigationBar(
-              selectedIndex: adminSections
-                  .indexOf(activeAdminSection)
-                  .clamp(0, adminSections.length - 1),
-              onDestinationSelected: (i) => navigate(adminSections[i].route),
-              destinations: [
-                for (final s in adminSections)
-                  NavigationDestination(icon: Icon(s.icon), label: s.label),
-              ],
-            );
+            compactBottomNav = adminSections.length >= 2
+                ? NavigationBar(
+                    selectedIndex: adminSections
+                        .indexOf(activeAdminSection)
+                        .clamp(0, adminSections.length - 1),
+                    onDestinationSelected: (i) =>
+                        navigate(adminSections[i].route),
+                    destinations: [
+                      for (final s in adminSections)
+                        NavigationDestination(icon: Icon(s.icon), label: s.label),
+                    ],
+                  )
+                : null;
           } else if (page.module == AppModule.clinic) {
             compactBottomNav = Column(
               mainAxisSize: MainAxisSize.min,

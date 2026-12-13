@@ -41,6 +41,8 @@ import '../screens/warehouse/register_product_screen.dart';
 import '../screens/warehouse/lote_entrada_screen.dart';
 import '../screens/warehouse/lote_salida_screen.dart';
 import '../screens/warehouse/detalles_screen.dart';
+import '../models/shelf_model.dart';
+import '../screens/warehouse/shelf_detail_screen.dart';
 import '../screens/warehouse/shelves_screen.dart';
 import '../screens/warehouse/warehouse_home_screen.dart';
 import 'route_names.dart';
@@ -156,6 +158,10 @@ class AppRouter {
     RouteNames.WAREHOUSE_REPLENISHMENT: (context) =>
         const InventoryFlowScreen(initialTab: 4),
     RouteNames.SHELVES: (context) => const ShelvesScreen(),
+    RouteNames.SHELF_DETAIL: (context) {
+      final shelf = ModalRoute.of(context)?.settings.arguments as Shelf?;
+      return ShelfDetailScreen(shelf: shelf);
+    },
     RouteNames.INVENTORY_QR: (context) => const InventoryQrScreen(),
     RouteNames.REGISTER_MOVEMENT: (context) =>
         const InventoryFlowScreen(initialTab: 2),

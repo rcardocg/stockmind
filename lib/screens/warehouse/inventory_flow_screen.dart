@@ -582,6 +582,57 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
       if (data != null) await _run(action, {'existencia_id': s['id'], ...data});
       return;
     }
+    if (action == 'editar_lote') {
+      final data = await _fields(
+        'Editar datos del lote',
+        {
+          'numero_lote': 'Número / referencia del lote',
+          'fecha_vencimiento': 'Vencimiento (AAAA-MM-DD, vacío = sin vencimiento)',
+          'condiciones': 'Condiciones de almacenamiento',
+        },
+        values: {
+          'numero_lote': s['numero_lote']?.toString() ?? '',
+          'fecha_vencimiento': s['vencimiento']?.toString() ?? '',
+          'condiciones': '',
+        },
+      );
+      if (data == null) return;
+      final lote = data['numero_lote']!.trim();
+      if (lote.isEmpty) {
+        setState(() => _error = 'El número de lote no puede estar vacío.');
+        return;
+      }
+      final exp = data['fecha_vencimiento']!.trim();
+      if (exp.isNotEmpty && DateTime.tryParse(exp) == null) {
+        setState(() => _error = 'Fecha de vencimiento inválida. Usa formato AAAA-MM-DD.');
+        return;
+      }
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        await ref.read(inventoryFlowRepositoryProvider).updateLotMetadata(
+          s['lote_id'] as String,
+          numeroLote: lote,
+          fechaVencimiento: exp.isEmpty ? null : exp,
+          condicionesAlmacenamiento: data['condiciones']!.trim().isEmpty
+              ? null
+              : data['condiciones']!.trim(),
+        );
+        ref.invalidate(inventoryFlowRowsProvider);
+        ref.invalidate(lotsProvider);
+        if (mounted)
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Datos del lote actualizados.')),
+          );
+      } catch (e) {
+        if (mounted) setState(() => _error = 'No se pudo actualizar el lote: $e');
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+      return;
+    }
     if (action == 'bloquear_lote' || action == 'desbloquear_lote') {
       final data = await _fields(
         action == 'bloquear_lote'
@@ -653,6 +704,7 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
         'desbloquear_lote': 'Revisar y desbloquear lote',
         'actualizar_equipo': 'Actualizar condición y mantenimiento',
         'ajuste_positivo': 'Ajuste positivo a revisión',
+        'editar_lote': 'Editar datos del lote',
       }[action] ??
       action;
 
@@ -689,7 +741,7 @@ class _InventoryFlowScreenState extends ConsumerState<InventoryFlowScreen> {
                 ['cuarentena', 'bloqueado'].contains(s['estado']))
               'revisar',
             if (quantity > 0 && s['estado'] == 'asignado') 'devolver_equipo',
-            if (s['lote_id'] != null) ...['bloquear_lote', 'desbloquear_lote'],
+            if (s['lote_id'] != null) ...['editar_lote', 'bloquear_lote', 'desbloquear_lote'],
             if (quantity > 0 && s['identificador'] != null) 'actualizar_equipo',
             'ajuste_positivo',
           ];

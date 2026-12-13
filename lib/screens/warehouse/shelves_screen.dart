@@ -1,8 +1,7 @@
 /// ═════════════════════════════════════════════
 /// FILE: shelves_screen.dart
-/// PURPOSE: Pantalla de gestión de estanterías físicas del almacén
+/// PURPOSE: Pantalla de listado de estanterías del almacén
 /// STATUS: READY
-/// NEXT PHASE: Capacidad y asignación de ubicaciones por estantería en Fase 2
 /// ═════════════════════════════════════════════
 
 import '../../widgets/application_scaffold.dart';
@@ -11,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/theme.dart';
+import '../../navigation/route_names.dart';
 import '../../widgets/clinical_layout.dart';
 import '../../models/enums.dart';
 import '../../models/shelf_model.dart';
@@ -27,7 +27,7 @@ import '../../providers/inventory_flow_provider.dart';
 class ShelvesScreen extends ConsumerStatefulWidget {
   /// ─────────────────────────────────────
   /// SCREEN: ShelvesScreen
-  /// PURPOSE: Alta y administración de estanterías del almacén
+  /// PURPOSE: Listado y administración de estanterías del almacén
   /// ROLE: WAREHOUSE
   /// ─────────────────────────────────────
   const ShelvesScreen({super.key});
@@ -37,89 +37,6 @@ class ShelvesScreen extends ConsumerStatefulWidget {
 }
 
 class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
-  // ╔═══════════════════════════════════════╗
-  // ║ MÉTODOS DE NEGOCIO
-  // ╚═══════════════════════════════════════╝
-  Future<void> _openAddDialog({Shelf? shelf}) async {
-    final code = TextEditingController(text: shelf?.codigo);
-    final capacity = TextEditingController(text: shelf?.capacidad?.toString());
-    final conditions = TextEditingController(
-      text: shelf?.condiciones.join(', '),
-    );
-    final result = await showDialog<Shelf>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(shelf == null ? 'Nueva ubicación' : 'Configurar ubicación'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: code,
-                decoration: const InputDecoration(labelText: 'Código'),
-              ),
-              TextField(
-                controller: capacity,
-                decoration: const InputDecoration(
-                  labelText:
-                      'Capacidad (misma unidad que espacio de productos)',
-                ),
-              ),
-              TextField(
-                controller: conditions,
-                decoration: const InputDecoration(
-                  labelText: 'Condiciones disponibles (separadas por coma)',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (code.text.trim().isEmpty) return;
-              Navigator.pop(
-                ctx,
-                Shelf(
-                  id: shelf?.id ?? 'pending',
-                  codigo: code.text.trim(),
-                  capacidad: double.tryParse(capacity.text),
-                  condiciones: conditions.text
-                      .split(',')
-                      .map((v) => v.trim())
-                      .where((v) => v.isNotEmpty)
-                      .toList(),
-                  isActive: shelf?.isActive ?? true,
-                ),
-              );
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    code.dispose();
-    capacity.dispose();
-    conditions.dispose();
-    if (result == null) return;
-    try {
-      if (shelf == null) {
-        await ref.read(shelvesProvider.notifier).addShelf(result);
-      } else {
-        await ref.read(shelvesProvider.notifier).updateShelf(result);
-      }
-    } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('No se pudo guardar: $e')));
-    }
-  }
-
   Future<void> _confirmDelete(Shelf shelf) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -149,16 +66,28 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
     try {
       await ref.read(shelvesProvider.notifier).deleteShelf(shelf.id);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Ubicación desactivada')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ubicación desactivada')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('No se pudo eliminar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo eliminar: $e')),
+        );
       }
     }
+  }
+
+  void _openDetail({Shelf? shelf}) {
+    Navigator.pushNamed(
+      context,
+      RouteNames.SHELF_DETAIL,
+      arguments: shelf,
+    ).then((_) {
+      // Refrescar la lista al volver por si se guardó algo
+      ref.read(shelvesProvider.notifier).refresh();
+    });
   }
 
   // ╔═══════════════════════════════════════╗
@@ -167,6 +96,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
   @override
   Widget build(BuildContext context) {
     final shelvesAsync = ref.watch(shelvesProvider);
+    final consultaOnly = ref.watch(inventoryConsultationOnlyProvider);
 
     return ApplicationScaffold(
       module: AppModule.warehouse,
@@ -175,9 +105,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         role: UserRole.WAREHOUSE,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: ref.watch(inventoryConsultationOnlyProvider)
-            ? null
-            : () => _openAddDialog(),
+        onPressed: consultaOnly ? null : () => _openDetail(),
         tooltip: 'Nueva estantería',
         child: const Icon(Icons.add_rounded),
       ),
@@ -207,12 +135,12 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
                     itemCount: shelves.length,
                     itemBuilder: (context, index) => _ShelfCard(
                       shelf: shelves[index],
-                      onDelete: ref.watch(inventoryConsultationOnlyProvider)
+                      onDelete: consultaOnly
                           ? null
                           : () => _confirmDelete(shelves[index]),
-                      onEdit: ref.watch(inventoryConsultationOnlyProvider)
+                      onEdit: consultaOnly
                           ? null
-                          : () => _openAddDialog(shelf: shelves[index]),
+                          : () => _openDetail(shelf: shelves[index]),
                     ),
                   ),
           ),
@@ -271,7 +199,7 @@ class _ShelfCard extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                tooltip: 'Configurar ubicación',
+                tooltip: 'Configurar estantería',
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit_outlined),
               ),

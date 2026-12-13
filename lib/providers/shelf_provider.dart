@@ -29,6 +29,13 @@ class ShelfNotifier extends AsyncNotifier<List<Shelf>> {
     );
   }
 
+  /// Registra una nueva estantería, refresca la lista y devuelve la fila creada.
+  Future<Shelf> addShelfAndReturn(Shelf shelf) async {
+    final saved = await ref.read(shelfRepositoryProvider).addShelf(shelf);
+    await refresh();
+    return saved;
+  }
+
   /// Registra una nueva estantería y refresca la lista.
   Future<void> addShelf(Shelf shelf) async {
     await ref.read(shelfRepositoryProvider).addShelf(shelf);

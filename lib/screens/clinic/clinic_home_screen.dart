@@ -125,7 +125,7 @@ class _ClinicHomeScreenState extends ConsumerState<ClinicHomeScreen> {
                       child: TextField(
                         controller: pesoCtrl,
                         decoration: const InputDecoration(
-                          labelText: 'Peso (kg)',
+                          labelText: 'Peso (lb)',
                           isDense: true,
                         ),
                         keyboardType: const TextInputType.numberWithOptions(

@@ -33,6 +33,7 @@ class RouteNames {
   static const String LOTE_ENTRADA = '/warehouse/lote-entrada';
   static const String LOTE_SALIDA = '/warehouse/lote-salida';
   static const String WAREHOUSE_DETALLES = '/warehouse/detalles';
+  static const String SHELF_DETAIL = '/warehouse/shelf-detail';
 
   // Clinic Module Routes
   static const String CLINIC_HOME = '/clinic/home';

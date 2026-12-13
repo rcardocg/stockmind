@@ -19,6 +19,7 @@ enum WarehouseSection {
       RouteNames.REGISTER_PRODUCT,
       RouteNames.INVENTORY_QR,
       RouteNames.SHELVES,
+      RouteNames.SHELF_DETAIL,
       RouteNames.WAREHOUSE_STOCK,
     };
     const detallesRoutes = {

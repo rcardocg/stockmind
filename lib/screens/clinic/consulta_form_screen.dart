@@ -333,6 +333,29 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
     return EspecialidadTipo.general;
   }
 
+  Future<void> _pickFechaConsulta() async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _fechaConsulta,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 1)),
+      helpText: 'Fecha de la consulta',
+    );
+    if (pickedDate == null || !mounted) return;
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_fechaConsulta),
+      helpText: 'Hora de la consulta',
+    );
+    setState(() {
+      _fechaConsulta = DateTime(
+        pickedDate.year, pickedDate.month, pickedDate.day,
+        pickedTime?.hour ?? _fechaConsulta.hour,
+        pickedTime?.minute ?? _fechaConsulta.minute,
+      );
+    });
+  }
+
   Future<void> _pickFechaSeguimiento() async {
     final picked = await showDatePicker(
       context: context,
@@ -727,6 +750,27 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                 ),
               ),
 
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: _pickFechaConsulta,
+                borderRadius: BorderRadius.circular(8),
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Fecha y hora de la consulta',
+                    prefixIcon: Icon(Icons.calendar_today_outlined),
+                    isDense: true,
+                  ),
+                  child: Text(
+                    '${_fechaConsulta.day.toString().padLeft(2, '0')}/'
+                    '${_fechaConsulta.month.toString().padLeft(2, '0')}/'
+                    '${_fechaConsulta.year}  '
+                    '${_fechaConsulta.hour.toString().padLeft(2, '0')}:'
+                    '${_fechaConsulta.minute.toString().padLeft(2, '0')}',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                ),
+              ),
+
               // SECCIÓN 1: Signos Vitales / Triaje
               _sectionHeader(
                 'Signos Vitales y Triaje',
@@ -771,7 +815,7 @@ class _ConsultaFormScreenState extends ConsumerState<ConsultaFormScreen> {
                   TextFormField(
                     controller: _pesoCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Peso (kg)',
+                      labelText: 'Peso (lb)',
                       isDense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(

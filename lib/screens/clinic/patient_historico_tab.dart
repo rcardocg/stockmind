@@ -29,7 +29,7 @@ class PatientHistoricoTab extends StatefulWidget {
 class _PatientHistoricoTabState extends State<PatientHistoricoTab> {
   // Métricas fijas del modelo Consulta
   static const _fixedMetrics = <_MetricDef>[
-    _MetricDef('peso', 'Peso', 'kg'),
+    _MetricDef('peso', 'Peso', 'lb'),
     _MetricDef('altura', 'Altura', 'cm'),
     _MetricDef('temperatura', 'Temperatura', '°C'),
     _MetricDef('frecuencia_cardiaca', 'Frec. cardiaca', 'lpm'),

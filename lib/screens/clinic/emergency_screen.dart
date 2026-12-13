@@ -375,7 +375,7 @@ class _EmergencyScreenState extends ConsumerState<EmergencyScreen> {
                   TextFormField(
                     controller: _pesoCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Peso (kg)',
+                      labelText: 'Peso (lb)',
                       isDense: true,
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
